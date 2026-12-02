@@ -1,0 +1,13 @@
+# Sample SMS fixtures for parser testing
+# Format: SENDER|BODY|EXPECTED_UPI_REF|EXPECTED_AMOUNT_PAISE|EXPECTED_IS_EXPENSE
+
+HDFC|Dear Customer, Rs. 250.00 debited from your account via UPI to MERCHANT@PAYTM on 15/12/2024 14:30. UPI Ref: 412345678901|412345678901|25000|true
+HDFC|Dear Customer, Rs. 1000.00 credited to your account via UPI from FRIEND@ICICI on 15/12/2024 10:15. UPI Ref: 412345678902|412345678902|100000|false
+ICICI|UPI transaction of Rs. 150.00 sent to John Doe john@upi on 15-12-2024 14:30:00. UPI Ref: 412345678903|412345678903|15000|true
+ICICI|UPI transaction of Rs. 2000.00 received from Jane Smith jane@paytm on 15-12-2024 10:15:00. UPI Ref: 412345678904|412345678904|200000|false
+SBI|UPI Rs. 300.00 debited to Shop Name shop@upi on 15/12/2024 14:30. UPI Ref: 412345678905|412345678905|30000|true
+AXIS|Rs. 500 sent to merchant@upi via UPI. Ref: 412345678906|412345678906|50000|true
+KOTAK|Rs. 1000 received from friend@paytm via UPI. Ref: 412345678907|412345678907|100000|false
+UNKNOWN_BANK|UPI payment of Rs. 750.00 to grocery@upi completed. UPI Ref: 412345678908|412345678908|75000|true
+HDFC|Rs. 5000.00 credited via UPI from salary@company on 01/01/2024 09:00. UPI Ref: 412345678909|412345678909|500000|false
+ICICI|UPI Rs. 1200.00 paid to electricity@board on 10/01/2024 16:45:00. UPI Ref: 412345678910|412345678910|120000|true
