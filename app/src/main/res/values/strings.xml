@@ -1,0 +1,100 @@
+<resources>
+    <string name="app_name">Ledgerly</string>
+    <string name="notification_listener_label">UPI Expense Tracker</string>
+
+    <!-- Home -->
+    <string name="home_title">Home</string>
+    <string name="total_income">Total Income</string>
+    <string name="total_expense">Total Expense</string>
+    <string name="balance">Balance</string>
+    <string name="monthly_trend">Monthly Trend</string>
+    <string name="top_categories">Top Categories</string>
+    <string name="recent_transactions">Recent Transactions</string>
+    <string name="view_all">View All</string>
+    <string name="no_transactions">No transactions yet</string>
+    <string name="no_data">No data for selected period</string>
+
+    <!-- Transactions -->
+    <string name="transactions_title">Transactions</string>
+    <string name="add_transaction">Add Transaction</string>
+    <string name="transaction_detail">Transaction Detail</string>
+    <string name="amount">Amount</string>
+    <string name="category">Category</string>
+    <string name="account">Account</string>
+    <string name="notes">Notes</string>
+    <string name="date_time">Date &amp; Time</string>
+    <string name="expense">Expense</string>
+    <string name="income">Income</string>
+    <string name="upi_reference">UPI Reference</string>
+    <string name="sender">Sender</string>
+    <string name="receiver">Receiver</string>
+    <string name="source">Source</string>
+
+    <!-- Accounts -->
+    <string name="accounts_title">Accounts</string>
+    <string name="add_account">Add Account</string>
+    <string name="account_name">Account Name</string>
+    <string name="vpa">VPA / UPI ID</string>
+    <string name="bank_name">Bank Name</string>
+    <string name="account_type">Account Type</string>
+    <string name="default_account">Set as default</string>
+    <string name="account_types">Savings,Current,Wallet,Credit Card</string>
+
+    <!-- Categories -->
+    <string name="categories_title">Categories</string>
+    <string name="add_category">Add Category</string>
+    <string name="category_name">Category Name</string>
+    <string name="category_icon">Icon</string>
+    <string name="category_color">Color</string>
+    <string name="parent_category">Parent Category</string>
+    <string name="no_parent">None (Top Level)</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="backup_restore">Backup &amp; Restore</string>
+    <string name="export_csv">Export to CSV</string>
+    <string name="import_csv">Import from CSV</string>
+    <string name="auto_categorize">Auto Categorize</string>
+    <string name="sms_permission">SMS Permission</string>
+    <string name="notification_permission">Notification Permission</string>
+    <string name="biometric_lock">Biometric Lock</string>
+    <string name="theme">Theme</string>
+    <string name="currency">Currency</string>
+    <string name="language">Language</string>
+    <string name="about">About</string>
+    <string name="version">Version</string>
+
+    <!-- Permissions -->
+    <string name="permission_sms_rationale">This app needs SMS permission to automatically detect UPI transactions from bank messages.</string>
+    <string name="permission_notification_rationale">This app needs notification access to detect UPI transactions from bank app notifications.</string>
+    <string name="grant_permission">Grant Permission</string>
+
+    <!-- Common -->
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="confirm">Confirm</string>
+    <string name="error">Error</string>
+    <string name="success">Success</string>
+    <string name="loading">Loading…</string>
+    <string name="empty_state">No data available</string>
+    <string name="search">Search</string>
+    <string name="filter">Filter</string>
+    <string name="sort">Sort</string>
+    <string name="select_date">Select Date</string>
+    <string name="select_time">Select Time</string>
+
+    <!-- CSV Import/Export -->
+    <string name="csv_export_success">Transactions exported successfully</string>
+    <string name="csv_import_success">Transactions imported successfully</string>
+    <string name="csv_import_error">Failed to import transactions</string>
+    <string name="csv_format_info">CSV Format: Date,Amount,Type,Category,Account,Notes,UPI Ref</string>
+
+    <!-- Errors -->
+    <string name="error_generic">Something went wrong</string>
+    <string name="error_permission_denied">Permission denied</string>
+    <string name="error_database">Database error</string>
+    <string name="error_parse">Failed to parse transaction</string>
+    <string name="error_duplicate">Duplicate transaction</string>
+</resources>
