@@ -1,5 +1,6 @@
 package com.prasoon.ledgerly.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,16 +37,22 @@ import com.prasoon.ledgerly.ui.theme.LedgerlyTheme
 
 @Composable
 fun SettingsRoute(
+    onNavigateToCategoriesAndRules: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    SettingsScreen(uiState = uiState, modifier = modifier)
+    SettingsScreen(
+        uiState = uiState,
+        onNavigateToCategoriesAndRules = onNavigateToCategoriesAndRules,
+        modifier = modifier
+    )
 }
 
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
+    onNavigateToCategoriesAndRules: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when (uiState) {
@@ -143,6 +153,49 @@ fun SettingsScreen(
                                 value = uiState.smsPermissionStatus.name.lowercase()
                                     .replace('_', ' ')
                                     .replaceFirstChar { it.uppercase() }
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = LedgerlyTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = containerColor),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 64.dp)
+                                .clickable(onClick = onNavigateToCategoriesAndRules)
+                                .padding(
+                                    horizontal = LedgerlySpacing.cardPadding,
+                                    vertical = LedgerlySpacing.gutterMd
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Categories and rules",
+                                    style = LedgerlyTheme.typography.titleMedium,
+                                    color = LedgerlyTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Manage merchant auto-categorization",
+                                    style = LedgerlyTheme.typography.labelMedium,
+                                    color = LedgerlyTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = "Open Categories and rules",
+                                tint = LedgerlyTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

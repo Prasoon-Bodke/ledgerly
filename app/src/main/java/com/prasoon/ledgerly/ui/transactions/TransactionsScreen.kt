@@ -63,6 +63,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.prasoon.ledgerly.domain.model.Category
 import com.prasoon.ledgerly.domain.model.Transaction
+import com.prasoon.ledgerly.ui.components.CategoryPickerBottomSheet
 import com.prasoon.ledgerly.ui.components.EmptyState
 import com.prasoon.ledgerly.ui.components.TransactionRow
 import com.prasoon.ledgerly.ui.theme.LedgerlySpacing
@@ -85,6 +86,8 @@ fun TransactionsRoute(
         onDeleteTransaction = viewModel::onDeleteTransaction,
         onUndoDelete = viewModel::onUndoDelete,
         onDismissUndo = viewModel::onDismissUndo,
+        onChangeTransactionCategory = viewModel::onChangeTransactionCategory,
+        onRuleSavedMessageShown = viewModel::onRuleSavedMessageShown,
         onNavigateToAddTransaction = onNavigateToAddTransaction,
         modifier = modifier
     )
@@ -102,11 +105,15 @@ fun TransactionsScreen(
     onDeleteTransaction: (Transaction) -> Unit = {},
     onUndoDelete: () -> Unit = {},
     onDismissUndo: () -> Unit = {},
+    onChangeTransactionCategory: (Transaction, Category) -> Unit = { _, _ -> },
+    onRuleSavedMessageShown: () -> Unit = {},
     onNavigateToAddTransaction: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val pendingUndo = (uiState as? TransactionsUiState.Content)?.pendingUndoTransaction
+    val ruleSavedMessage = (uiState as? TransactionsUiState.Content)?.ruleSavedMessage
+    var categoryPickerTransaction by remember { mutableStateOf<Transaction?>(null) }
 
     LaunchedEffect(pendingUndo?.id) {
         if (pendingUndo != null) {
@@ -120,6 +127,16 @@ fun TransactionsScreen(
                 SnackbarResult.ActionPerformed -> onUndoDelete()
                 SnackbarResult.Dismissed -> onDismissUndo()
             }
+        }
+    }
+
+    LaunchedEffect(ruleSavedMessage) {
+        if (!ruleSavedMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(
+                message = ruleSavedMessage,
+                duration = SnackbarDuration.Short
+            )
+            onRuleSavedMessageShown()
         }
     }
 
@@ -322,6 +339,7 @@ fun TransactionsScreen(
                                                     SwipeToDeleteTransactionRow(
                                                         transaction = tx,
                                                         category = category,
+                                                        onClick = { categoryPickerTransaction = tx },
                                                         onDelete = { onDeleteTransaction(tx) }
                                                     )
                                                     if (index < group.transactions.lastIndex) {
@@ -338,6 +356,20 @@ fun TransactionsScreen(
                         }
                     }
                 }
+
+                categoryPickerTransaction?.let { selectedTx ->
+                    CategoryPickerBottomSheet(
+                        categories = uiState.categories,
+                        selectedCategoryId = selectedTx.categoryId,
+                        title = "Choose category",
+                        subtitle = selectedTx.displayName,
+                        onCategorySelected = { category ->
+                            onChangeTransactionCategory(selectedTx, category)
+                            categoryPickerTransaction = null
+                        },
+                        onDismiss = { categoryPickerTransaction = null }
+                    )
+                }
             }
         }
     }
@@ -348,6 +380,7 @@ fun TransactionsScreen(
 private fun SwipeToDeleteTransactionRow(
     transaction: Transaction,
     category: Category?,
+    onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
@@ -392,6 +425,7 @@ private fun SwipeToDeleteTransactionRow(
             categoryIcon = category?.icon,
             categoryColor = category?.color?.let { Color(it) },
             showSourceTag = true,
+            onClick = onClick,
             modifier = Modifier.background(rowBg)
         )
     }

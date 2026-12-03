@@ -3,11 +3,14 @@ package com.prasoon.ledgerly.ui.transactions
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.prasoon.ledgerly.domain.enums.CategoryRepository
+import com.prasoon.ledgerly.domain.enums.MerchantRuleRepository
 import com.prasoon.ledgerly.domain.enums.TransactionFilter
 import com.prasoon.ledgerly.domain.model.Category
+import com.prasoon.ledgerly.domain.model.MerchantRule
 import com.prasoon.ledgerly.domain.model.Transaction
 import com.prasoon.ledgerly.domain.usecase.DeleteTransaction
 import com.prasoon.ledgerly.domain.usecase.ObserveTransactions
+import com.prasoon.ledgerly.domain.usecase.UpdateTransaction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,7 +54,8 @@ sealed interface TransactionsUiState {
         val selectedCategoryId: Long?,
         val selectedApp: String?,
         val hasActiveFilters: Boolean,
-        val pendingUndoTransaction: Transaction?
+        val pendingUndoTransaction: Transaction?,
+        val ruleSavedMessage: String? = null
     ) : TransactionsUiState
 }
 
@@ -65,18 +69,22 @@ private data class TransactionsFilterInput(
 @HiltViewModel
 class TransactionsViewModel @Inject constructor(
     observeTransactions: ObserveTransactions,
+    private val updateTransaction: UpdateTransaction,
     private val deleteTransaction: DeleteTransaction,
+    private val merchantRuleRepository: MerchantRuleRepository,
     categoryRepository: CategoryRepository
 ) : ViewModel() {
 
     private val filterInput = MutableStateFlow(TransactionsFilterInput())
+    private val ruleSavedMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<TransactionsUiState> = combine(
         observeTransactions(TransactionFilter(limit = 200)),
         categoryRepository.observeAll(),
         filterInput,
-        deleteTransaction.deletedTransaction
-    ) { transactions, categories, filters, deletedTx ->
+        deleteTransaction.deletedTransaction,
+        ruleSavedMessage
+    ) { transactions, categories, filters, deletedTx, savedMsg ->
         if (transactions.isEmpty()) {
             TransactionsUiState.Empty
         } else {
@@ -105,7 +113,8 @@ class TransactionsViewModel @Inject constructor(
                 selectedCategoryId = filters.selectedCategoryId,
                 selectedApp = filters.selectedApp,
                 hasActiveFilters = hasActiveFilters,
-                pendingUndoTransaction = deletedTx
+                pendingUndoTransaction = deletedTx,
+                ruleSavedMessage = savedMsg
             )
         }
     }
@@ -152,6 +161,47 @@ class TransactionsViewModel @Inject constructor(
 
     fun onDismissUndo() {
         deleteTransaction.clearUndo()
+    }
+
+    fun onChangeTransactionCategory(transaction: Transaction, category: Category) {
+        viewModelScope.launch {
+            updateTransaction(transaction.copy(categoryId = category.id))
+
+            val merchantName = transaction.displayName.takeIf { it != "Unknown" } ?: ""
+            val merchantVpa = if (transaction.isExpense) transaction.receiverVpa else transaction.senderVpa
+            val now = System.currentTimeMillis()
+
+            if (merchantName.isNotBlank() || !merchantVpa.isNullOrBlank()) {
+                val existingRule = merchantRuleRepository.findMatchingRule(merchantName, merchantVpa)
+                if (existingRule != null) {
+                    merchantRuleRepository.update(
+                        existingRule.copy(
+                            categoryId = category.id,
+                            isActive = true,
+                            updatedAt = now
+                        )
+                    )
+                } else {
+                    merchantRuleRepository.insert(
+                        MerchantRule(
+                            merchantName = merchantName,
+                            merchantVpa = merchantVpa,
+                            categoryId = category.id,
+                            isActive = true,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+                ruleSavedMessage.value = "Rule saved: ${merchantName.ifBlank { merchantVpa.orEmpty() }} → ${category.name}"
+            } else {
+                ruleSavedMessage.value = "Category updated to ${category.name}"
+            }
+        }
+    }
+
+    fun onRuleSavedMessageShown() {
+        ruleSavedMessage.value = null
     }
 
     private fun applyFilters(
