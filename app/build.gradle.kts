@@ -69,6 +69,8 @@ dependencies {
     val workVersion = "2.9.0"
     val biometricVersion = "1.2.0-alpha04"
     val vicoVersion = "3.0.0"
+    // Vico Charts - commented out temporarily due to missing dependency
+    // implementation("com.patrykpolewicz:vico:$vicoVersion")
     val coroutinesVersion = "1.7.3"
     val junitVersion = "4.13.2"
     val espressoVersion = "3.5.1"
@@ -112,7 +114,7 @@ dependencies {
     implementation("androidx.biometric:biometric-ktx:$biometricVersion")
 
     // Vico Charts
-    implementation("com.patrykpolewicz:vico:$vicoVersion")
+    // implementation("com.patrykpolewicz:vico:$vicoVersion")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion")
