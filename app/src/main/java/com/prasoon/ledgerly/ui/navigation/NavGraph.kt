@@ -37,6 +37,7 @@ import com.prasoon.ledgerly.ui.add.AddTransactionRoute
 import com.prasoon.ledgerly.ui.analytics.AnalyticsRoute
 import com.prasoon.ledgerly.ui.home.HomeRoute
 import com.prasoon.ledgerly.ui.onboarding.OnboardingRoute
+import com.prasoon.ledgerly.ui.rules.CategoriesAndRulesRoute
 import com.prasoon.ledgerly.ui.settings.SettingsRoute
 import com.prasoon.ledgerly.ui.theme.LedgerlyTheme
 import com.prasoon.ledgerly.ui.transactions.TransactionsRoute
@@ -60,6 +61,7 @@ enum class LedgerlyTab(
 
 private const val ADD_TRANSACTION_ROUTE = "add_transaction"
 private const val ONBOARDING_ROUTE = "onboarding"
+private const val CATEGORIES_AND_RULES_ROUTE = "categories_and_rules"
 
 @HiltViewModel
 class AppNavViewModel @Inject constructor(
@@ -101,7 +103,8 @@ fun AppNavHost(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val hideBottomBar = currentDestination?.route == ADD_TRANSACTION_ROUTE ||
-        currentDestination?.route == ONBOARDING_ROUTE
+        currentDestination?.route == ONBOARDING_ROUTE ||
+        currentDestination?.route == CATEGORIES_AND_RULES_ROUTE
     val showFab = currentDestination?.route == LedgerlyTab.Home.route ||
         currentDestination?.route == LedgerlyTab.Transactions.route
 
@@ -191,6 +194,9 @@ fun AppNavHost(
                             launchSingleTop = true
                             restoreState = true
                         }
+                    },
+                    onNavigateToAddTransaction = {
+                        navController.navigate(ADD_TRANSACTION_ROUTE)
                     }
                 )
             }
@@ -210,7 +216,16 @@ fun AppNavHost(
                 AnalyticsRoute()
             }
             composable(LedgerlyTab.Settings.route) {
-                SettingsRoute()
+                SettingsRoute(
+                    onNavigateToCategoriesAndRules = {
+                        navController.navigate(CATEGORIES_AND_RULES_ROUTE)
+                    }
+                )
+            }
+            composable(CATEGORIES_AND_RULES_ROUTE) {
+                CategoriesAndRulesRoute(
+                    onNavigateBack = { navController.popBackStack() }
+                )
             }
         }
     }

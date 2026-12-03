@@ -1,36 +1,59 @@
 package com.prasoon.ledgerly.ui.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.prasoon.ledgerly.domain.model.Budget
 import com.prasoon.ledgerly.domain.model.Category
-import com.prasoon.ledgerly.domain.model.MonthSummary
 import com.prasoon.ledgerly.domain.model.Transaction
-import com.prasoon.ledgerly.ui.components.BudgetProgressBar
+import com.prasoon.ledgerly.domain.usecase.CategoryTotal
+import com.prasoon.ledgerly.ui.components.AmountText
+import com.prasoon.ledgerly.ui.components.CategoryIcon
 import com.prasoon.ledgerly.ui.components.EmptyState
-import com.prasoon.ledgerly.ui.components.SummaryCard
 import com.prasoon.ledgerly.ui.components.TransactionRow
 import com.prasoon.ledgerly.ui.theme.LedgerlySpacing
 import com.prasoon.ledgerly.ui.theme.LedgerlyTheme
@@ -38,13 +61,16 @@ import com.prasoon.ledgerly.ui.theme.LedgerlyTheme
 @Composable
 fun HomeRoute(
     onNavigateToTransactions: () -> Unit,
+    onNavigateToAddTransaction: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     HomeScreen(
         uiState = uiState,
+        onMonthSelected = viewModel::onMonthSelected,
         onNavigateToTransactions = onNavigateToTransactions,
+        onNavigateToAddTransaction = onNavigateToAddTransaction,
         modifier = modifier
     )
 }
@@ -52,7 +78,9 @@ fun HomeRoute(
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    onMonthSelected: (String) -> Unit = {},
     onNavigateToTransactions: () -> Unit = {},
+    onNavigateToAddTransaction: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when (uiState) {
@@ -72,7 +100,9 @@ fun HomeScreen(
             ) {
                 EmptyState(
                     title = "No activity yet",
-                    description = "Your monthly UPI summary and recent expenses will appear here."
+                    description = "Your monthly UPI summary and recent expenses will appear here.",
+                    actionLabel = "Add expense",
+                    onActionClick = onNavigateToAddTransaction
                 )
             }
         }
@@ -90,60 +120,212 @@ fun HomeScreen(
         }
 
         is HomeUiState.Content -> {
-            val cardContainerColor = if (isSystemInDarkTheme()) {
+            val isDark = isSystemInDarkTheme()
+            val cardContainerColor = if (isDark) {
                 LedgerlyTheme.colorScheme.surfaceContainer
             } else {
                 LedgerlyTheme.colorScheme.surfaceContainerLowest
             }
+            val chipContainerColor = if (isDark) {
+                LedgerlyTheme.colorScheme.surfaceContainerHigh
+            } else {
+                LedgerlyTheme.colorScheme.surfaceContainerLow
+            }
 
             LazyColumn(
                 modifier = modifier.fillMaxSize(),
-                contentPadding = PaddingValues(LedgerlySpacing.pageMargin),
-                verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.section)
+                contentPadding = PaddingValues(
+                    start = LedgerlySpacing.pageMargin,
+                    end = LedgerlySpacing.pageMargin,
+                    top = LedgerlySpacing.gutterMd,
+                    bottom = 88.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterMd)
             ) {
+                // Header + Month selector
                 item {
-                    Text(
-                        text = "Ledgerly",
-                        style = LedgerlyTheme.typography.headlineMedium,
-                        color = LedgerlyTheme.colorScheme.onSurface
-                    )
-                }
-
-                item {
-                    SummaryCard(
-                        title = "Monthly spend",
-                        periodLabel = uiState.monthLabel,
-                        amountPaise = uiState.summary?.totalExpensePaise ?: 0L,
-                        subtitle = "${uiState.summary?.transactionCount ?: 0} transactions this month"
-                    )
-                }
-
-                uiState.primaryBudget?.let { budget ->
-                    item {
-                        val categoryName = uiState.categoriesById[budget.categoryId]?.name ?: "Monthly budget"
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = LedgerlyTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = cardContainerColor),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                        ) {
-                            BudgetProgressBar(
-                                label = categoryName,
-                                spentPaise = budget.spentPaise,
-                                limitPaise = budget.limitPaise,
-                                modifier = Modifier.padding(LedgerlySpacing.cardPadding)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ledgerly",
+                                style = LedgerlyTheme.typography.titleLarge,
+                                color = LedgerlyTheme.colorScheme.onSurface
                             )
+                            Text(
+                                text = "UPI Tracker",
+                                style = LedgerlyTheme.typography.labelMedium,
+                                color = LedgerlyTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        MonthSelectorChip(
+                            selectedMonth = uiState.selectedMonth,
+                            availableMonths = uiState.availableMonths,
+                            containerColor = chipContainerColor,
+                            onMonthSelected = onMonthSelected
+                        )
+                    }
+                }
+
+                // Total spent card with comparison text
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = LedgerlyTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(LedgerlySpacing.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Total spent this month",
+                                    style = LedgerlyTheme.typography.labelLarge,
+                                    color = LedgerlyTheme.colorScheme.onSurfaceVariant
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(LedgerlyTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AccountCircle,
+                                        contentDescription = null,
+                                        tint = LedgerlyTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            AmountText(
+                                amountPaise = uiState.totalSpentPaise,
+                                style = LedgerlyTheme.typography.displayMedium
+                            )
+
+                            val comparisonColor = when (uiState.isComparisonPositive) {
+                                true -> LedgerlyTheme.colors.credit
+                                false -> LedgerlyTheme.colorScheme.error
+                                null -> LedgerlyTheme.colorScheme.onSurfaceVariant
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterXs)
+                            ) {
+                                if (uiState.isComparisonPositive != null) {
+                                    Icon(
+                                        imageVector = if (uiState.isComparisonPositive) {
+                                            Icons.Outlined.KeyboardArrowDown
+                                        } else {
+                                            Icons.Outlined.KeyboardArrowUp
+                                        },
+                                        contentDescription = null,
+                                        tint = comparisonColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = uiState.comparisonText,
+                                    style = LedgerlyTheme.typography.labelMedium,
+                                    color = comparisonColor
+                                )
+                            }
                         }
                     }
                 }
 
+                // Today and Budget left cards
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)
+                    ) {
+                        MetricTileCard(
+                            label = "Today spent",
+                            amountPaise = uiState.todaySpentPaise,
+                            amountColor = LedgerlyTheme.colorScheme.onSurface,
+                            containerColor = cardContainerColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricTileCard(
+                            label = if (uiState.isOverBudget) "Over budget" else "Budget left",
+                            amountPaise = kotlin.math.abs(uiState.budgetLeftPaise),
+                            amountColor = if (uiState.isOverBudget) {
+                                LedgerlyTheme.colorScheme.error
+                            } else {
+                                LedgerlyTheme.colorScheme.primary
+                            },
+                            containerColor = cardContainerColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Top category chips
+                if (uiState.topCategories.isNotEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)) {
+                            Text(
+                                text = "Top categories",
+                                style = LedgerlyTheme.typography.titleLarge,
+                                color = LedgerlyTheme.colorScheme.onSurface
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)
+                            ) {
+                                uiState.topCategories.forEach { catTotal ->
+                                    TopCategoryChip(
+                                        categoryTotal = catTotal,
+                                        containerColor = chipContainerColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Recent transactions
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)) {
-                        Text(
-                            text = "Recent transactions",
-                            style = LedgerlyTheme.typography.titleLarge,
-                            color = LedgerlyTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Recent transactions",
+                                style = LedgerlyTheme.typography.titleLarge,
+                                color = LedgerlyTheme.colorScheme.onSurface
+                            )
+                            TextButton(onClick = onNavigateToTransactions) {
+                                Text(
+                                    text = "View all",
+                                    style = LedgerlyTheme.typography.labelLarge,
+                                    color = LedgerlyTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = LedgerlyTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
 
                         if (uiState.recentTransactions.isEmpty()) {
                             EmptyState(
@@ -185,44 +367,179 @@ fun HomeScreen(
     }
 }
 
+@Composable
+private fun MonthSelectorChip(
+    selectedMonth: MonthOption,
+    availableMonths: List<MonthOption>,
+    containerColor: Color,
+    onMonthSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        Surface(
+            shape = LedgerlyTheme.shapes.small,
+            color = containerColor,
+            border = BorderStroke(1.dp, LedgerlyTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 36.dp)
+                .clip(LedgerlyTheme.shapes.small)
+                .clickable { expanded = true }
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterXs)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DateRange,
+                    contentDescription = null,
+                    tint = LedgerlyTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = selectedMonth.label,
+                    style = LedgerlyTheme.typography.labelMedium,
+                    color = LedgerlyTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = "Select month",
+                    tint = LedgerlyTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            availableMonths.forEach { month ->
+                DropdownMenuItem(
+                    text = { Text(month.label) },
+                    onClick = {
+                        onMonthSelected(month.monthKey)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTileCard(
+    label: String,
+    amountPaise: Long,
+    amountColor: Color,
+    containerColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = LedgerlyTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(LedgerlySpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)
+        ) {
+            Text(
+                text = label,
+                style = LedgerlyTheme.typography.labelMedium,
+                color = LedgerlyTheme.colorScheme.onSurfaceVariant
+            )
+            AmountText(
+                amountPaise = amountPaise,
+                color = amountColor,
+                style = LedgerlyTheme.typography.headlineMedium
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopCategoryChip(
+    categoryTotal: CategoryTotal,
+    containerColor: Color
+) {
+    Surface(
+        shape = LedgerlyTheme.shapes.small,
+        color = containerColor,
+        border = BorderStroke(1.dp, LedgerlyTheme.colorScheme.outlineVariant),
+        modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)
+        ) {
+            CategoryIcon(
+                iconName = categoryTotal.categoryIcon,
+                categoryColor = Color(categoryTotal.categoryColor),
+                size = 24.dp
+            )
+            Text(
+                text = categoryTotal.categoryName.substringBefore(" &"),
+                style = LedgerlyTheme.typography.labelMedium,
+                color = LedgerlyTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            AmountText(
+                amountPaise = categoryTotal.totalPaise,
+                style = LedgerlyTheme.typography.labelLarge,
+                color = LedgerlyTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
 private val previewHomeState = HomeUiState.Content(
-    monthLabel = "December",
-    summary = MonthSummary(
-        month = "2026-12",
-        totalIncomePaise = 8500000L,
-        totalExpensePaise = 2485000L,
-        netPaise = 6015000L,
-        transactionCount = 18
+    selectedMonth = MonthOption("2026-12", "Dec 2026"),
+    availableMonths = listOf(
+        MonthOption("2026-12", "Dec 2026"),
+        MonthOption("2026-11", "Nov 2026")
     ),
-    primaryBudget = Budget(
-        id = 1,
-        categoryId = 1,
-        month = "2026-12",
-        limitPaise = 1500000L,
-        spentPaise = 1140000L
+    totalSpentPaise = 1845000L,
+    comparisonText = "12% less than last month",
+    isComparisonPositive = true,
+    todaySpentPaise = 32000L,
+    budgetLeftPaise = 655000L,
+    isOverBudget = false,
+    topCategories = listOf(
+        CategoryTotal(1L, "Food & Dining", "restaurant", 0xFFE91E63.toInt(), 627000L, 6, 34f),
+        CategoryTotal(2L, "Shopping", "shopping_bag", 0xFF9C27B0.toInt(), 443000L, 3, 24f),
+        CategoryTotal(3L, "Transport", "directions_car", 0xFF2196F3.toInt(), 240000L, 5, 13f)
     ),
     recentTransactions = listOf(
         Transaction(
             id = 1,
             upiRef = "UPI1",
-            amountPaise = 124000L,
-            receiverName = "BigBasket",
-            bankName = "GPay",
+            amountPaise = 32000L,
+            receiverName = "Swiggy",
+            paymentApp = "GPay",
             categoryId = 1,
             isExpense = true
         ),
         Transaction(
             id = 2,
             upiRef = "UPI2",
-            amountPaise = 38500L,
-            receiverName = "Swiggy",
-            bankName = "HDFC",
-            categoryId = 1,
+            amountPaise = 24500L,
+            receiverName = "Uber India",
+            paymentApp = "PhonePe",
+            categoryId = 3,
             isExpense = true
         )
     ),
     categoriesById = mapOf(
-        1L to Category(id = 1, name = "Food & Dining", icon = "restaurant", color = 0xFFE91E63.toInt())
+        1L to Category(id = 1, name = "Food & Dining", icon = "restaurant", color = 0xFFE91E63.toInt()),
+        3L to Category(id = 3, name = "Transport", icon = "directions_car", color = 0xFF2196F3.toInt())
     )
 )
 
