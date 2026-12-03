@@ -4,7 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import com.prasoon.ledgerly.data.db.AppDatabase
 import com.prasoon.ledgerly.parser.*
-import com.prasoon.ledgerly.categorizer.TransactionCategorizer
+import com.prasoon.ledgerly.categorizer.CategorizerEngine
+import com.prasoon.ledgerly.categorizer.DefaultCategorizerEngine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -70,7 +71,7 @@ object ParserModule {
 object CategorizerModule {
     @Provides
     @Singleton
-    fun provideTransactionCategorizer(): TransactionCategorizer = TransactionCategorizer()
+    fun provideCategorizerEngine(): CategorizerEngine = DefaultCategorizerEngine()
 }
 
 @Module

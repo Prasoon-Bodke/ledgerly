@@ -7,6 +7,7 @@ import com.prasoon.ledgerly.data.repository.MerchantRuleRepositoryImpl
 import com.prasoon.ledgerly.data.repository.TransactionRepositoryImpl
 import com.prasoon.ledgerly.domain.enums.BudgetRepository
 import com.prasoon.ledgerly.domain.enums.CategoryRepository
+import com.prasoon.ledgerly.domain.enums.MerchantRuleRepository
 import com.prasoon.ledgerly.domain.enums.TransactionRepository
 import dagger.Module
 import dagger.Provides
@@ -38,7 +39,7 @@ object RealRepositoryModule {
 
     @Provides
     @Singleton
-    fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepositoryImpl {
+    fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepository {
         return MerchantRuleRepositoryImpl(db.merchantRuleDao())
     }
 }

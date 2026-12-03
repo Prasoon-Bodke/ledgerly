@@ -48,16 +48,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE merchant_clean LIKE :query OR merchant_raw LIKE :query OR note LIKE :query ORDER BY timestamp DESC LIMIT :limit")
     fun searchTransactions(query: String, limit: Int): Flow<List<TransactionEntity>>
 
-    @Query("SELECT strftime('%Y-%m', timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'DEBIT' GROUP BY month ORDER BY month DESC LIMIT :months")
+    @Query("SELECT date(timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'DEBIT' GROUP BY month ORDER BY month DESC LIMIT :months")
     suspend fun getMonthlyExpenseSummaries(months: Int): List<MonthlySummary>
 
-    @Query("SELECT strftime('%Y-%m', timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'CREDIT' GROUP BY month ORDER BY month DESC LIMIT :months")
+    @Query("SELECT date(timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'CREDIT' GROUP BY month ORDER BY month DESC LIMIT :months")
     suspend fun getMonthlyIncomeSummaries(months: Int): List<MonthlySummary>
 
     @Query("SELECT category_id, SUM(amount_paise) as total FROM transactions WHERE timestamp >= :startTime AND timestamp <= :endTime AND type = 'DEBIT' GROUP BY category_id ORDER BY total DESC")
-    suspend fun getCategoryTotals(startTime: Long, endTime: Long): List<CategorySummary>
+    fun getCategoryExpenseSummary(startTime: Long, endTime: Long): Flow<List<CategorySummary>>
 
-    @Query("SELECT merchant_clean as merchant, SUM(amount_paise) as total, COUNT(*) as count, MAX(timestamp) as last_tx, category_id FROM transactions WHERE timestamp >= :startTime AND timestamp <= :endTime AND type = 'DEBIT' AND merchant_clean IS NOT NULL GROUP BY merchant_clean ORDER BY total DESC LIMIT :limit")
+    @Query("SELECT merchant_clean as merchant, SUM(amount_paise) as total, COUNT(*) as count, MAX(timestamp) as lastTx, category_id FROM transactions WHERE timestamp >= :startTime AND timestamp <= :endTime AND type = 'DEBIT' AND merchant_clean IS NOT NULL GROUP BY merchant_clean ORDER BY total DESC LIMIT :limit")
     suspend fun getMerchantTotals(startTime: Long, endTime: Long, limit: Int): List<MerchantTotal>
 
     @Query("SELECT DISTINCT merchant_clean FROM transactions WHERE merchant_clean IS NOT NULL AND merchant_clean LIKE :query LIMIT :limit")
@@ -68,6 +68,9 @@ interface TransactionDao {
 
     @Query("SELECT SUM(amount_paise) FROM transactions WHERE timestamp >= :startTime AND timestamp <= :endTime AND type = 'CREDIT'")
     suspend fun getTotalIncomeInRange(startTime: Long, endTime: Long): Long?
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE timestamp >= :startTime AND timestamp <= :endTime")
+    suspend fun getCount(startTime: Long, endTime: Long): Int
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long): Int
@@ -83,7 +86,10 @@ interface TransactionDao {
 
     data class CategorySummary(
         val categoryId: Long,
-        val total: Long
+        val total: Long,
+        val merchant: String? = null,
+        val count: Int = 0,
+        val lastTx: Long = 0
     )
 
     data class MerchantTotal(

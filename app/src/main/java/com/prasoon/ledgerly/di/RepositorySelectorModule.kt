@@ -16,6 +16,7 @@ import com.prasoon.ledgerly.domain.enums.AppLockManager
 import com.prasoon.ledgerly.domain.enums.BudgetRepository
 import com.prasoon.ledgerly.domain.enums.CaptureRepository
 import com.prasoon.ledgerly.domain.enums.CategoryRepository
+import com.prasoon.ledgerly.domain.enums.MerchantRuleRepository
 import com.prasoon.ledgerly.domain.enums.SettingsRepository
 import com.prasoon.ledgerly.domain.enums.TransactionRepository
 import dagger.Module
@@ -95,7 +96,7 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepositoryImpl {
+    fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepository {
         return MerchantRuleRepositoryImpl(db.merchantRuleDao())
     }
 }

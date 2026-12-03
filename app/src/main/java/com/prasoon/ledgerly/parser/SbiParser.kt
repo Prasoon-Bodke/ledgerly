@@ -1,5 +1,6 @@
 package com.prasoon.ledgerly.parser
 
+import java.util.regex.Pattern
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,11 +26,11 @@ class SbiParser @Inject constructor() : BaseUpiParser() {
         // SBI specific patterns
         val sentPattern = Pattern.compile(
             "UPI.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?debited.*?to\\s+([^@]+)\\s+([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+            Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
         val receivedPattern = Pattern.compile(
             "UPI.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?credited.*?from\\s+([^@]+)\\s+([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+            Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
 
         var senderName: String? = null

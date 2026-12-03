@@ -81,6 +81,125 @@ class TransactionRepository @Inject constructor(
     suspend fun getByUpiRefs(upiRefs: List<String>): List<Transaction> =
         transactionDao.getByUpiRefs(upiRefs).map { entityToDomain(it) }
 
+    suspend fun getByDateRangeList(startTime: Long, endTime: Long): List<Transaction> =
+        transactionDao.getByDateRange(startTime, endTime).map { entityToDomain(it) }
+
+    suspend fun getTransactionCountInRange(startTime: Long, endTime: Long, isExpense: Boolean): Int {
+        val transactions = transactionDao.getByDateRange(startTime, endTime)
+        return transactions.count { it.isExpense == isExpense }
+    }
+
+    suspend fun getMonthlySummaries(months: Int): List<com.prasoon.ledgerly.domain.model.MonthSummary> {
+        val summaries = transactionDao.getMonthlyExpenseSummaries(months)
+        return summaries.map { s ->
+            com.prasoon.ledgerly.domain.model.MonthSummary(
+                month = s.month,
+                totalIncomePaise = transactionDao.getMonthlyIncomeSummaries(months)
+                    .find { it.month == s.month }?.total ?: 0L,
+                totalExpensePaise = s.total,
+                netPaise = (transactionDao.getMonthlyIncomeSummaries(months)
+                    .find { it.month == s.month }?.total ?: 0L) - s.total,
+                transactionCount = 0 // Not tracked in this summary
+            )
+        }.sortedByDescending { it.month }
+    }
+
+    suspend fun getCategoryExpenseSummary(startTime: Long, endTime: Long, isExpense: Boolean): List<com.prasoon.ledgerly.domain.model.CategoryTotal> {
+        val summaries = transactionDao.getCategoryExpenseSummary(startTime, endTime)
+        val totalAmount = summaries.sumOf { it.total }
+        return summaries.map { s ->
+            com.prasoon.ledgerly.domain.model.CategoryTotal(
+                categoryId = s.categoryId,
+                categoryName = getCategoryName(s.categoryId),
+                categoryIcon = getCategoryIcon(s.categoryId),
+                categoryColor = getCategoryColor(s.categoryId),
+                totalPaise = s.total,
+                transactionCount = 0,
+                percentage = if (totalAmount > 0) (s.total.toFloat() / totalAmount) * 100f else 0f
+            )
+        }.sortedByDescending { it.totalPaise }
+    }
+
+    suspend fun getMerchantTotals(startTime: Long, endTime: Long, isExpense: Boolean, limit: Int): List<com.prasoon.ledgerly.domain.model.MerchantTotal> {
+        val summaries = transactionDao.getMerchantTotals(startTime, endTime, limit)
+        return summaries.map { s ->
+            com.prasoon.ledgerly.domain.model.MerchantTotal(
+                merchantName = s.merchant,
+                merchantVpa = null,
+                totalPaise = s.total,
+                transactionCount = s.count,
+                lastTransactionAt = s.lastTx,
+                categoryId = s.categoryId,
+                categoryName = s.categoryId?.let { getCategoryName(it) }
+            )
+        }
+    }
+
+    suspend fun getCurrentMonthBudget(): com.prasoon.ledgerly.domain.model.Budget {
+        val monthKey = getCurrentMonthKey()
+        // Return default budget for now - in real app would query budgets
+        return com.prasoon.ledgerly.domain.model.Budget(
+            id = 0,
+            categoryId = 0,
+            month = monthKey,
+            limitPaise = 3000000L, // ₹30,000 default
+            spentPaise = 0L
+        )
+    }
+
+    private fun getCurrentMonthKey(): String {
+        val cal = Calendar.getInstance()
+        return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}"
+    }
+
+    private fun getCategoryName(id: Long): String {
+        return when (id) {
+            1L -> "Food & Dining"
+            2L -> "Transport"
+            3L -> "Shopping"
+            4L -> "Bills & Utilities"
+            5L -> "Entertainment"
+            6L -> "Health & Fitness"
+            7L -> "Education"
+            8L -> "Groceries"
+            9L -> "Rent"
+            10L -> "Other"
+            else -> "Unknown"
+        }
+    }
+
+    private fun getCategoryIcon(id: Long): String {
+        return when (id) {
+            1L -> "restaurant"
+            2L -> "directions_car"
+            3L -> "shopping_bag"
+            4L -> "receipt"
+            5L -> "movie"
+            6L -> "local_hospital"
+            7L -> "school"
+            8L -> "shopping_cart"
+            9L -> "home"
+            10L -> "more_horiz"
+            else -> "help"
+        }
+    }
+
+    private fun getCategoryColor(id: Long): Int {
+        return when (id) {
+            1L -> 0xFFE91E63.toInt()
+            2L -> 0xFF2196F3.toInt()
+            3L -> 0xFF9C27B0.toInt()
+            4L -> 0xFFFF9800.toInt()
+            5L -> 0xFF673AB7.toInt()
+            6L -> 0xFFF44336.toInt()
+            7L -> 0xFF3F51B5.toInt()
+            8L -> 0xFF4CAF50.toInt()
+            9L -> 0xFF795548.toInt()
+            10L -> 0xFF9E9E9E.toInt()
+            else -> 0xFF607D8B.toInt()
+        }
+    }
+
     private fun entityToDomain(entity: TransactionEntity): Transaction =
         Transaction(
             id = entity.id,

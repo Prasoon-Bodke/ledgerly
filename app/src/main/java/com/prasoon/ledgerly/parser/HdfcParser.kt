@@ -1,5 +1,6 @@
 package com.prasoon.ledgerly.parser
 
+import java.util.regex.Pattern
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,11 +26,11 @@ class HdfcParser @Inject constructor() : BaseUpiParser() {
         // HDFC specific patterns
         val sentPattern = Pattern.compile(
             "debited.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?UPI.*?to\\s+([^\\.]+)",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+            Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
         val receivedPattern = Pattern.compile(
             "credited.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?UPI.*?from\\s+([^\\.]+)",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+            Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
 
         var senderName: String? = null

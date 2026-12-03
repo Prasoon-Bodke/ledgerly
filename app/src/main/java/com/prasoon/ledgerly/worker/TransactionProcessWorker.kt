@@ -5,16 +5,15 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.prasoon.ledgerly.data.repository.AccountRepository
 import com.prasoon.ledgerly.data.repository.CategoryRepository
+import com.prasoon.ledgerly.data.repository.MerchantRuleRepositoryImpl
 import com.prasoon.ledgerly.data.repository.TransactionRepository
 import com.prasoon.ledgerly.domain.model.Transaction
 import com.prasoon.ledgerly.parser.ParsedTransaction
-import com.prasoon.ledgerly.categorizer.TransactionCategorizer
+import com.prasoon.ledgerly.categorizer.CategorizerEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
-import dagger.hilt.android.scopes.ViewModelScoped
-import dagger.hilt.android.scopes.ActivityRetainedScoped
 
 class TransactionProcessWorker @Inject constructor(
     context: Context,
@@ -22,7 +21,8 @@ class TransactionProcessWorker @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val accountRepository: AccountRepository,
     private val categoryRepository: CategoryRepository,
-    private val categorizer: TransactionCategorizer
+    private val merchantRuleRepository: MerchantRuleRepositoryImpl,
+    private val categorizer: CategorizerEngine
 ) : CoroutineWorker(context, params) {
 
     companion object {
@@ -82,6 +82,7 @@ class TransactionProcessWorker @Inject constructor(
 
                 // Categorize
                 val categories = categoryRepository.getAllCategories().first()
+                val merchantRules = merchantRuleRepository.getAllActive().first()
                 val categoryId = categorizer.categorize(
                     Transaction(
                         upiRef = parsed.upiRef,
@@ -98,7 +99,8 @@ class TransactionProcessWorker @Inject constructor(
                         rawTextHash = parsed.rawTextHash,
                         isExpense = parsed.isExpense
                     ),
-                    categories
+                    categories,
+                    merchantRules
                 )
 
                 // Create transaction

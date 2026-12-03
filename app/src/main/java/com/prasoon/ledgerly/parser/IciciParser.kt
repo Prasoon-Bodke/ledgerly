@@ -1,5 +1,6 @@
 package com.prasoon.ledgerly.parser
 
+import java.util.regex.Pattern
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,11 +26,11 @@ class IciciParser @Inject constructor() : BaseUpiParser() {
         // ICICI specific patterns
         val sentPattern = Pattern.compile(
             "UPI.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?sent to\\s+([^@]+)\\s+([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+            Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
         val receivedPattern = Pattern.compile(
             "UPI.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?received from\\s+([^@]+)\\s+([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL
+            Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
 
         var senderName: String? = null

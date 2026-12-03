@@ -111,7 +111,7 @@ class FakeCategoryRepository @Inject constructor() : CategoryRepository {
     }
 
     override suspend fun getDefaultCategories(): List<Category> {
-        await initializeDefaults()
+        initializeDefaults()
         return _categories.value.values.sortedBy { it.sortOrder }.toList()
     }
 }
