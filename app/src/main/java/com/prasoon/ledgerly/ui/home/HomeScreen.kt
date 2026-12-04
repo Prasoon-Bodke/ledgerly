@@ -62,6 +62,7 @@ import com.prasoon.ledgerly.ui.theme.LedgerlyTheme
 fun HomeRoute(
     onNavigateToTransactions: () -> Unit,
     onNavigateToAddTransaction: () -> Unit = {},
+    onNavigateToBudgets: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -71,6 +72,7 @@ fun HomeRoute(
         onMonthSelected = viewModel::onMonthSelected,
         onNavigateToTransactions = onNavigateToTransactions,
         onNavigateToAddTransaction = onNavigateToAddTransaction,
+        onNavigateToBudgets = onNavigateToBudgets,
         modifier = modifier
     )
 }
@@ -81,6 +83,7 @@ fun HomeScreen(
     onMonthSelected: (String) -> Unit = {},
     onNavigateToTransactions: () -> Unit = {},
     onNavigateToAddTransaction: () -> Unit = {},
+    onNavigateToBudgets: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when (uiState) {
@@ -268,7 +271,10 @@ fun HomeScreen(
                                 LedgerlyTheme.colorScheme.primary
                             },
                             containerColor = cardContainerColor,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(LedgerlyTheme.shapes.large)
+                                .clickable(onClick = onNavigateToBudgets)
                         )
                     }
                 }
