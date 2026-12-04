@@ -35,7 +35,10 @@ import androidx.navigation.compose.rememberNavController
 import com.prasoon.ledgerly.domain.enums.SettingsRepository
 import com.prasoon.ledgerly.ui.add.AddTransactionRoute
 import com.prasoon.ledgerly.ui.analytics.AnalyticsRoute
+import com.prasoon.ledgerly.ui.budgets.BudgetsRoute
 import com.prasoon.ledgerly.ui.home.HomeRoute
+import com.prasoon.ledgerly.ui.lock.AppLockCoordinator
+import com.prasoon.ledgerly.ui.lock.LockRoute
 import com.prasoon.ledgerly.ui.onboarding.OnboardingRoute
 import com.prasoon.ledgerly.ui.rules.CategoriesAndRulesRoute
 import com.prasoon.ledgerly.ui.settings.SettingsRoute
@@ -62,10 +65,12 @@ enum class LedgerlyTab(
 private const val ADD_TRANSACTION_ROUTE = "add_transaction"
 private const val ONBOARDING_ROUTE = "onboarding"
 private const val CATEGORIES_AND_RULES_ROUTE = "categories_and_rules"
+private const val BUDGETS_ROUTE = "budgets"
 
 @HiltViewModel
 class AppNavViewModel @Inject constructor(
-    settingsRepository: SettingsRepository
+    settingsRepository: SettingsRepository,
+    appLockCoordinator: AppLockCoordinator
 ) : ViewModel() {
     val isOnboardingCompleted: StateFlow<Boolean?> = settingsRepository.isOnboardingCompleted
         .map<Boolean, Boolean?> { it }
@@ -74,6 +79,8 @@ class AppNavViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = null
         )
+
+    val isLockRequired: StateFlow<Boolean> = appLockCoordinator.isLockRequired
 }
 
 @Composable
@@ -82,6 +89,7 @@ fun AppNavHost(
     navViewModel: AppNavViewModel = hiltViewModel()
 ) {
     val isOnboardingCompleted by navViewModel.isOnboardingCompleted.collectAsStateWithLifecycle()
+    val isLockRequired by navViewModel.isLockRequired.collectAsStateWithLifecycle()
 
     if (isOnboardingCompleted == null) {
         Box(
@@ -104,7 +112,8 @@ fun AppNavHost(
     val currentDestination = navBackStackEntry?.destination
     val hideBottomBar = currentDestination?.route == ADD_TRANSACTION_ROUTE ||
         currentDestination?.route == ONBOARDING_ROUTE ||
-        currentDestination?.route == CATEGORIES_AND_RULES_ROUTE
+        currentDestination?.route == CATEGORIES_AND_RULES_ROUTE ||
+        currentDestination?.route == BUDGETS_ROUTE
     val showFab = currentDestination?.route == LedgerlyTab.Home.route ||
         currentDestination?.route == LedgerlyTab.Transactions.route
 
@@ -197,6 +206,9 @@ fun AppNavHost(
                     },
                     onNavigateToAddTransaction = {
                         navController.navigate(ADD_TRANSACTION_ROUTE)
+                    },
+                    onNavigateToBudgets = {
+                        navController.navigate(BUDGETS_ROUTE)
                     }
                 )
             }
@@ -204,6 +216,9 @@ fun AppNavHost(
                 TransactionsRoute(
                     onNavigateToAddTransaction = {
                         navController.navigate(ADD_TRANSACTION_ROUTE)
+                    },
+                    onNavigateToBudgets = {
+                        navController.navigate(BUDGETS_ROUTE)
                     }
                 )
             }
@@ -219,6 +234,9 @@ fun AppNavHost(
                 SettingsRoute(
                     onNavigateToCategoriesAndRules = {
                         navController.navigate(CATEGORIES_AND_RULES_ROUTE)
+                    },
+                    onNavigateToBudgets = {
+                        navController.navigate(BUDGETS_ROUTE)
                     }
                 )
             }
@@ -227,6 +245,15 @@ fun AppNavHost(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
+            composable(BUDGETS_ROUTE) {
+                BudgetsRoute(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
         }
+    }
+
+    if (isLockRequired && isOnboardingCompleted == true) {
+        LockRoute()
     }
 }
