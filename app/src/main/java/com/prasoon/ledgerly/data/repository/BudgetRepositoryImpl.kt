@@ -4,6 +4,8 @@ import com.prasoon.ledgerly.data.dao.BudgetDao
 import com.prasoon.ledgerly.data.entity.BudgetEntity
 import com.prasoon.ledgerly.domain.enums.BudgetRepository
 import com.prasoon.ledgerly.domain.model.Budget
+import com.prasoon.ledgerly.domain.model.BudgetProgress
+import com.prasoon.ledgerly.domain.model.BudgetStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -69,6 +71,29 @@ class BudgetRepositoryImpl @Inject constructor(
         )
 
         return insertAll(defaults)
+    }
+
+    override suspend fun updateSpent(categoryId: Long, month: String, amountPaise: Long): Int {
+        val entity = budgetDao.getByCategoryAndMonth(categoryId, month)
+        if (entity != null) {
+            val updated = entity.copy(
+                spentPaise = entity.spentPaise + amountPaise,
+                updatedAt = System.currentTimeMillis()
+            )
+            return budgetDao.update(updated)
+        }
+        return 0
+    }
+
+    override suspend fun getBudgetProgress(month: String, categoryId: Long): BudgetProgress? {
+        val entity = budgetDao.getByCategoryAndMonth(categoryId, month) ?: return null
+        val budget = entity.toDomain()
+        return BudgetProgress.fromBudget(budget)
+    }
+
+    override suspend fun getMonthlyBudgetProgress(month: String): List<BudgetProgress> {
+        val budgets = budgetDao.getByMonth(month).firstOrNull() ?: emptyList()
+        return budgets.map { BudgetProgress.fromBudget(it.toDomain()) }
     }
 }
 

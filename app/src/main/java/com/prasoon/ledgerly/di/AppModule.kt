@@ -52,6 +52,18 @@ object ParserModule {
 
     @Provides
     @Singleton
+    fun provideGooglePayParser(): GooglePayParser = GooglePayParser()
+
+    @Provides
+    @Singleton
+    fun providePhonePeParser(): PhonePeParser = PhonePeParser()
+
+    @Provides
+    @Singleton
+    fun providePaytmParser(): PaytmParser = PaytmParser()
+
+    @Provides
+    @Singleton
     fun provideGenericParser(): GenericUpiParser = GenericUpiParser()
 
     @Provides
@@ -62,8 +74,11 @@ object ParserModule {
         sbi: SbiParser,
         axis: AxisParser,
         kotak: KotakParser,
+        googlePay: GooglePayParser,
+        phonePe: PhonePeParser,
+        paytm: PaytmParser,
         generic: GenericUpiParser
-    ): ParserManager = ParserManager(hdfc, icici, sbi, axis, kotak, generic)
+    ): ParserManager = ParserManager(hdfc, icici, sbi, axis, kotak, googlePay, phonePe, paytm, generic)
 }
 
 @Module

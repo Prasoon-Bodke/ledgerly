@@ -10,6 +10,9 @@ class ParserManager @Inject constructor(
     private val sbiParser: SbiParser,
     private val axisParser: AxisParser,
     private val kotakParser: KotakParser,
+    private val googlePayParser: GooglePayParser,
+    private val phonePeParser: PhonePeParser,
+    private val paytmParser: PaytmParser,
     private val genericParser: GenericUpiParser
 ) {
     private val parsers = listOf(
@@ -18,6 +21,9 @@ class ParserManager @Inject constructor(
         sbiParser,
         axisParser,
         kotakParser,
+        googlePayParser,
+        phonePeParser,
+        paytmParser,
         genericParser // Generic parser should be last as fallback
     )
 

@@ -7,6 +7,11 @@ sealed interface AppLockManager {
     val isLocked: Flow<Boolean>
     val biometricAvailable: Flow<Boolean>
 
+    // PIN management
+    val hasPin: Flow<Boolean>
+    suspend fun setPin(pin: String): Boolean
+    suspend fun verifyPin(pin: String): Boolean
+
     suspend fun authenticate(reason: String): AuthenticationResult
     suspend fun enableLock()
     suspend fun disableLock()

@@ -157,6 +157,17 @@ class TransactionRepositoryImpl @Inject constructor(
         return transactionDao.searchMerchants("%$query%", limit)
     }
 
+    /**
+     * Get total expenses for a category in a specific month
+     */
+    suspend fun getCategoryExpenseByMonth(categoryId: Long, monthStart: Long, monthEnd: Long): Long {
+        val expenses = transactionDao.getByDateRangeAndCategory(monthStart, monthEnd, categoryId)
+            .first()
+            .filter { it.derivedIsExpense }
+            .sumOf { it.amountPaise }
+        return expenses
+    }
+
     private fun applyFilter(tx: Transaction, filter: TransactionFilter): Boolean {
         return (filter.categoryIds.isEmpty() || tx.categoryId?.let { it in filter.categoryIds } == true) &&
                (filter.accountIds.isEmpty() || tx.accountLast4?.let { it in filter.accountIds } == true) &&

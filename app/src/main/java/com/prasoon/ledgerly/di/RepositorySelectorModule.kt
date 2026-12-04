@@ -1,5 +1,6 @@
 package com.prasoon.ledgerly.di
 
+import android.content.Context
 import com.prasoon.ledgerly.BuildConfig
 import com.prasoon.ledgerly.data.db.AppDatabase
 import com.prasoon.ledgerly.data.fake.FakeAppLockManager
@@ -11,6 +12,7 @@ import com.prasoon.ledgerly.data.fake.FakeTransactionRepository
 import com.prasoon.ledgerly.data.repository.BudgetRepositoryImpl
 import com.prasoon.ledgerly.data.repository.CategoryRepositoryImpl
 import com.prasoon.ledgerly.data.repository.MerchantRuleRepositoryImpl
+import com.prasoon.ledgerly.data.repository.RealAppLockManager
 import com.prasoon.ledgerly.data.repository.TransactionRepositoryImpl
 import com.prasoon.ledgerly.domain.enums.AppLockManager
 import com.prasoon.ledgerly.domain.enums.BudgetRepository
@@ -21,6 +23,7 @@ import com.prasoon.ledgerly.domain.enums.SettingsRepository
 import com.prasoon.ledgerly.domain.enums.TransactionRepository
 import dagger.Module
 import dagger.Provides
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
@@ -85,12 +88,11 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideAppLockManager(): AppLockManager {
+    fun provideAppLockManager(@ApplicationContext context: Context): AppLockManager {
         return if (BuildConfig.USE_FAKE_REPOSITORIES) {
             FakeAppLockManager()
         } else {
-            // Real app lock would use BiometricPrompt
-            FakeAppLockManager()
+            RealAppLockManager(context)
         }
     }
 

@@ -2,6 +2,7 @@ package com.prasoon.ledgerly.data.fake
 
 import com.prasoon.ledgerly.domain.enums.BudgetRepository
 import com.prasoon.ledgerly.domain.model.Budget
+import com.prasoon.ledgerly.domain.model.BudgetProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -96,5 +97,30 @@ class FakeBudgetRepository @Inject constructor(
         )
 
         return insertAll(defaults)
+    }
+
+    override suspend fun updateSpent(categoryId: Long, month: String, amountPaise: Long): Int {
+        delay(10)
+        val current = _budgets.value.values.find { it.categoryId == categoryId && it.month == month }
+        if (current != null) {
+            val updated = current.copy(spentPaise = current.spentPaise + amountPaise)
+            val map = _budgets.value.toMutableMap()
+            map[updated.id] = updated
+            _budgets.value = map
+            return 1
+        }
+        return 0
+    }
+
+    override suspend fun getBudgetProgress(month: String, categoryId: Long): BudgetProgress? {
+        delay(10)
+        val budget = _budgets.value.values.find { it.categoryId == categoryId && it.month == month }
+        return budget?.let { BudgetProgress.fromBudget(it) }
+    }
+
+    override suspend fun getMonthlyBudgetProgress(month: String): List<BudgetProgress> {
+        delay(10)
+        val budgets = _budgets.value.values.filter { it.month == month }
+        return budgets.map { BudgetProgress.fromBudget(it) }
     }
 }
