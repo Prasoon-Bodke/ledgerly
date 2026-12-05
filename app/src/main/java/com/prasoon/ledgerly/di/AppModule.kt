@@ -109,4 +109,19 @@ object RepositoryModule {
     fun provideCategoryRepository(db: AppDatabase): com.prasoon.ledgerly.data.repository.CategoryRepository {
         return com.prasoon.ledgerly.data.repository.CategoryRepository(db.categoryDao())
     }
+
+    @Provides
+    @Singleton
+    fun provideCsvImportExportRepository(
+        db: AppDatabase,
+        @ApplicationContext context: Context
+    ): com.prasoon.ledgerly.data.repository.CsvImportExportRepository {
+        return com.prasoon.ledgerly.data.repository.CsvImportExportRepository(db.transactionDao(), context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideCsvExportRepository(db: AppDatabase): com.prasoon.ledgerly.data.repository.CsvExportRepository {
+        return com.prasoon.ledgerly.data.repository.CsvExportRepository(db.transactionDao())
+    }
 }
