@@ -37,6 +37,7 @@ import com.prasoon.ledgerly.ui.add.AddTransactionRoute
 import com.prasoon.ledgerly.ui.analytics.AnalyticsRoute
 import com.prasoon.ledgerly.ui.budgets.BudgetsRoute
 import com.prasoon.ledgerly.ui.home.HomeRoute
+import com.prasoon.ledgerly.ui.importexport.ImportExportRoute
 import com.prasoon.ledgerly.ui.lock.AppLockCoordinator
 import com.prasoon.ledgerly.ui.lock.LockRoute
 import com.prasoon.ledgerly.ui.onboarding.OnboardingRoute
@@ -66,6 +67,7 @@ private const val ADD_TRANSACTION_ROUTE = "add_transaction"
 private const val ONBOARDING_ROUTE = "onboarding"
 private const val CATEGORIES_AND_RULES_ROUTE = "categories_and_rules"
 private const val BUDGETS_ROUTE = "budgets"
+private const val IMPORT_EXPORT_ROUTE = "import_export"
 
 @HiltViewModel
 class AppNavViewModel @Inject constructor(
@@ -113,7 +115,8 @@ fun AppNavHost(
     val hideBottomBar = currentDestination?.route == ADD_TRANSACTION_ROUTE ||
         currentDestination?.route == ONBOARDING_ROUTE ||
         currentDestination?.route == CATEGORIES_AND_RULES_ROUTE ||
-        currentDestination?.route == BUDGETS_ROUTE
+        currentDestination?.route == BUDGETS_ROUTE ||
+        currentDestination?.route == IMPORT_EXPORT_ROUTE
     val showFab = currentDestination?.route == LedgerlyTab.Home.route ||
         currentDestination?.route == LedgerlyTab.Transactions.route
 
@@ -237,7 +240,15 @@ fun AppNavHost(
                     },
                     onNavigateToBudgets = {
                         navController.navigate(BUDGETS_ROUTE)
+                    },
+                    onNavigateToImportExport = {
+                        navController.navigate(IMPORT_EXPORT_ROUTE)
                     }
+                )
+            }
+            composable(IMPORT_EXPORT_ROUTE) {
+                ImportExportRoute(
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
             composable(CATEGORIES_AND_RULES_ROUTE) {

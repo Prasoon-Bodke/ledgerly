@@ -80,6 +80,7 @@ import kotlinx.coroutines.launch
 fun SettingsRoute(
     onNavigateToCategoriesAndRules: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToImportExport: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -133,6 +134,7 @@ fun SettingsRoute(
         snackbarHostState = snackbarHostState,
         onNavigateToCategoriesAndRules = onNavigateToCategoriesAndRules,
         onNavigateToBudgets = onNavigateToBudgets,
+        onNavigateToImportExport = onNavigateToImportExport,
         onToggleAppLock = viewModel::onToggleAppLock,
         onToggleBiometricUnlock = viewModel::onToggleBiometricUnlock,
         onToggleSmsCapture = { enabled ->
@@ -189,6 +191,7 @@ fun SettingsScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onNavigateToCategoriesAndRules: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToImportExport: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     onToggleBiometricUnlock: (Boolean) -> Unit = {},
     onToggleSmsCapture: (Boolean) -> Unit = {},
@@ -361,17 +364,15 @@ fun SettingsScreen(
                             SettingsActionRow(
                                 icon = Icons.Outlined.List,
                                 title = "Import bank CSV",
-                                onClick = {
-                                    onDataAction("Use CSV import from Transactions to import bank statements.")
-                                }
+                                onClick = onNavigateToImportExport,
+                                testTag = "row_import_csv"
                             )
                             SectionDivider()
                             SettingsActionRow(
                                 icon = Icons.Outlined.List,
                                 title = "Export CSV / PDF",
-                                onClick = {
-                                    onDataAction("Exporting transactions is available in Transactions.")
-                                }
+                                onClick = onNavigateToImportExport,
+                                testTag = "row_export_data"
                             )
                             SectionDivider()
                             SettingsActionRow(
