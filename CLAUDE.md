@@ -19,7 +19,7 @@ Local-first Android app for tracking UPI expenses from bank SMS, notifications, 
 
 ## Project Structure
 ```
-app/src/main/java/com/prasoon/ledgerly/
+app/src/main/java/com/user/ledgerly/
 ├── data/
 │   ├── db/              # Room database, DAOs, entities
 │   ├── entity/          # Room entities (Transaction, Account, Category)

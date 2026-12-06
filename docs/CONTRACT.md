@@ -713,7 +713,7 @@ To switch to Room implementations, replace this module with `DatabaseModule` tha
 
 ## Testing
 
-All fakes have unit tests in `app/src/test/java/com/prasoon/ledgerly/data/fake/FakeRepositoryTest.kt`.
+All fakes have unit tests in `app/src/test/java/com/user/ledgerly/data/fake/FakeRepositoryTest.kt`.
 
 Run tests:
 ```bash

@@ -1,41 +1,115 @@
 # ProGuard rules for Ledgerly
+# Enable optimization
+-optimizationpasses 5
+-dontusemaximumsourcenames
+-dontpreverify
 
 # Keep Hilt generated classes
 -keep class dagger.hilt.** { *; }
--keep class com.prasoon.ledgerly.**_HiltComponents { *; }
+-keep class com.user.ledgerly.**_HiltComponents { *; }
+-keep class * extends dagger.hilt.internal.ModulesInjector
+-keep class * extends dagger.internal.MembersInjector
+-keep @dagger.hilt.android.migration.StartWithContexts class *
+-keep class dagger.hilt._internal.** { *; }
+-keep class hilt_aggregated_deps.** { *; }
 
 # Keep Room entities and DAOs
--keep class com.prasoon.ledgerly.data.entity.** { *; }
--keep class com.prasoon.ledgerly.data.dao.** { *; }
+-keep class com.user.ledgerly.data.entity.** { *; }
+-keep class com.user.ledgerly.data.dao.** { *; }
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-keep @androidx.room.Dao interface *
+-keepclassmembers class * extends androidx.room.RoomDatabase {
+    <methods>;
+}
 
-# Keep serialization
--keep class kotlinx.serialization.** { *; }
--keep class com.prasoon.ledgerly.domain.model.** { *; }
+# Keep Room generated code
+-keep class **Impl { *; }
+-keep class **Factory { *; }
+-keep class **Dao { *; }
+-keep @androidx.room.Dao classes
+-keep @androidx.room.Entity classes
+-keep @androidx.room.Dao classes
+-keep @androidx.room.FullyQualifiedColumnType classes
+-keep @androidx.room.ColumnInfo classes
 
-# Keep Vico charts
--keep class com.patrykpolewicz.vico.** { *; }
-
-# Keep WorkManager
--keep class androidx.work.** { *; }
-
-# Keep Biometric
--keep class androidx.biometric.** { *; }
+# Keep Parcelable implementations
+-keepclassmembers class * implements androidx.room.Entity {
+    static **<init>(android.os.Parcel);
+    static android.os.Parcelable$Creator<?>[] access$000;
+    static * access$000(***);
+    public <init>(android.os.Parcel);
+    public void writeToParcel(android.os.Parcel,int);
+}
 
 # Keep DataStore
 -keep class androidx.datastore.** { *; }
+-keep class com.user.ledgerly.data.store.** { *; }
+
+# Keep WorkManager
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.work.ListenableWorker
+-keep class * extends androidx.work.CoroutineWorker
+-keep class * extends androidx.work.OneTimeWorkRequest
+-keep class * extends androidx.work.PeriodicWorkRequest
+-dontwarn androidx.work.impl.utils.thread.NameFactory
+-dontwarn androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
+-dontwarn androidx.work.impl.WorkerThreadFactory
+
+# Keep Biometric
+-keep class androidx.biometric.** { *; }
 
 # Keep Navigation
 -keep class androidx.navigation.** { *; }
 
 # Keep Compose
 -keep class androidx.compose.** { *; }
+-keep class * extends androidx.compose.ui.graphics.vector.ImageVector
+-keep class * extends androidx.compose.material3icons.**
 
 # Keep Material3
 -keep class androidx.compose.material3.** { *; }
+-keep class androidx.compose.material.** { *; }
 
-# Prevent obfuscation of R class
--keep class com.prasoon.ledgerly.R
--keep class com.prasoon.ledgerly.R$* { *; }
+# Keep serialization
+-keep class kotlinx.serialization.** { *; }
+-keep class com.user.ledgerly.domain.model.** { *; }
+
+# Keep Vico charts (if enabled)
+-keep class com.patrykpolewicz.vico.** { *; }
+-dontwarn com.patrykpolewicz.vico.**
+
+# Keep Kotlin Coroutines
+-keep class kotlin.coroutines.** { *; }
+-keep class kotlinx.coroutines.** { *; }
+-dontwarn kotlinx.coroutines.flow.**
+
+# Keep Retrofit (if added in future)
+-if class okhttp3.OkHttpClient
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-dontwarn okhttp3.**
+
+# Keep logging methods for debug builds only
+# Release builds strip these via assumenosideeffects
+-keepclassmembers class android.util.Log {
+    public static *** d(...);
+    public static *** v(...);
+    public static *** i(...);
+    public static *** w(...);
+}
+
+# Remove debug logging in release
+-assumenosideeffects class android.util.Log {
+    public static *** d(...);
+    public static *** v(...);
+    public static *** i(...);
+    public static *** w(...);
+}
+
+# Android specific - prevent obfuscation of resource classes
+-keep class com.user.ledgerly.R { *; }
+-keep class com.user.ledgerly.R$* { *; }
 
 # Keep enum values
 -keepclassmembers enum * {
@@ -54,16 +128,56 @@
 -keepclassmembers @androidx.annotation.Keep class * { *; }
 -keepclasseswithmembers @androidx.annotation.Keep class * { *; }
 
-# Suppress warnings
--dontwarn kotlinx.coroutines.**
--dontwarn androidx.work.**
--dontwarn dagger.hilt.**
--dontwarn com.patrykpolewicz.vico.**
+# Keep custom views
+-keep public class com.user.ledgerly.ui.** { *; }
 
-# Remove logging in release
--assumenosideeffects class android.util.Log {
-    public static *** d(...);
-    public static *** v(...);
-    public static *** i(...);
-    public static *** w(...);
-}
+# Keep application classes
+-keep public class com.user.ledgerly.LedgerlyApplication { *; }
+
+# Keep Activity classes
+-keep public class * extends android.app.Activity { *; }
+
+# Keep Fragment classes
+-keep public class * extends androidx.fragment.app.Fragment { *; }
+
+# Keep ViewModel classes
+-keep public class * extends androidx.lifecycle.ViewModel { *; }
+
+# Keep Repository classes
+-keep class com.user.ledgerly.data.repository.** { *; }
+
+# Keep UseCase classes
+-keep class com.user.ledgerly.domain.usecase.** { *; }
+
+# Keep Parser classes
+-keep class com.user.ledgerly.parser.** { *; }
+
+# Keep Worker classes
+-keep class * extends androidx.work.Worker { *; }
+
+# Keep Capture classes
+-keep class com.user.ledgerly.capture.** { *; }
+
+# Keep Categorizer classes
+-keep class com.user.ledgerly.categorizer.** { *; }
+
+# Keep Crypto utilities (if any)
+-keep class com.user.ledgerly.util.** { *; }
+
+# Suppress warnings for known libraries
+-dontwarn kotlinx.coroutines.**
+-dontwarn androidx.lifecycle.**
+-dontwarn androidx.hilt.**
+-dontwarn com.patrykpolewicz.vico.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn retrofit2.**
+
+# Keep Kotlin metadata
+-keepattributes SourceFile,LineNumberTable
+-keepattributes *Annotation*
+-keepattributes RuntimeVisibleAnnotations
+-keepattributes RuntimeTypeAnnotations
+
+# Allow optimization access to protected methods
+-keepallowoptimization

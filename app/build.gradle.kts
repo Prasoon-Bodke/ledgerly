@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.prasoon.ledgerly"
+    namespace = "com.user.ledgerly"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.prasoon.ledgerly"
+        applicationId = "com.user.ledgerly"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -20,11 +20,35 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+
+        // Default BuildConfig fields
+        buildConfigField("boolean", "USE_FAKE_REPOSITORIES", "false")
+        buildConfigField("boolean", "ENABLE_SMS_CAPTURE", "true")
+    }
+
+    flavorDimensions += "version"
+
+    productFlavors {
+        create("sideload") {
+            dimension = "version"
+            applicationIdSuffix = ".sideload"
+            versionNameSuffix = "-sideload"
+            // SMS feature enabled by default
+            buildConfigField("boolean", "ENABLE_SMS_CAPTURE", "true")
+        }
+        create("play") {
+            dimension = "version"
+            applicationIdSuffix = ".play"
+            versionNameSuffix = "-play"
+            // SMS feature hidden - notification + manual + CSV only
+            buildConfigField("boolean", "ENABLE_SMS_CAPTURE", "false")
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -41,8 +65,10 @@ android {
         }
         debug {
             buildConfigField("boolean", "USE_FAKE_REPOSITORIES", "false")
+            buildConfigField("boolean", "ENABLE_SMS_CAPTURE", "true")
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -57,7 +83,7 @@ android {
         buildConfig = true
     }
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.11"
+        kotlinCompilerExtensionVersion = "1.5.10"
     }
     packagingOptions {
         resources {
@@ -87,6 +113,7 @@ dependencies {
     // AndroidX Core
     implementation("androidx.core:core-ktx:$coreKtxVersion")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:$lifecycleVersion")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:$lifecycleVersion")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:$lifecycleVersion")
     implementation("androidx.activity:activity-compose:1.8.2")
@@ -140,6 +167,7 @@ dependencies {
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:$espressoVersion")
+    androidTestImplementation(platform("androidx.compose:compose-bom:$composeBomVersion"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.compose.ui:ui-test-manifest")
     debugImplementation("androidx.compose.ui:ui-tooling")
