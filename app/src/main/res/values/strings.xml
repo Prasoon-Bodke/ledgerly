@@ -97,4 +97,46 @@
     <string name="error_database">Database error</string>
     <string name="error_parse">Failed to parse transaction</string>
     <string name="error_duplicate">Duplicate transaction</string>
+
+    <!-- Navigation & Accessibility -->
+    <string name="nav_home">Home</string>
+    <string name="nav_transactions">Transactions</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_settings">Settings</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_previous_month">Previous month</string>
+    <string name="cd_next_month">Next month</string>
+    <string name="cd_add_transaction">Add transaction</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">UPI Tracker</string>
+    <string name="home_total_spent_month">Total spent this month</string>
+    <string name="home_today_spent">Today spent</string>
+    <string name="home_budget_left">Budget left</string>
+    <string name="home_empty_title">No activity yet</string>
+    <string name="home_empty_desc">Your monthly UPI summary and recent expenses will appear here.</string>
+    <string name="home_error_title">Could not load summary</string>
+    <string name="add_expense">Add expense</string>
+
+    <!-- Import & Export -->
+    <string name="import_export_title">Import &amp; export</string>
+    <string name="import_section_header">IMPORT BANK CSV</string>
+    <string name="export_section_header">EXPORT TRANSACTIONS</string>
+    <string name="import_select_csv_title">Select bank statement CSV</string>
+    <string name="import_select_csv_desc">Uses Android\'s file picker — no storage permission needed.</string>
+    <string name="import_choose_csv">Choose CSV file</string>
+    <string name="import_map_title">Map CSV columns</string>
+    <string name="import_map_desc">Match your statement columns to Ledgerly fields.</string>
+    <string name="import_preview_action">Preview import</string>
+    <string name="import_preview_title">Import preview</string>
+    <string name="import_confirm_action">Confirm import</string>
+    <string name="import_edit_mapping">Edit mapping</string>
+    <string name="import_complete_title">Import complete</string>
+    <string name="import_another_file">Import another file</string>
+    <string name="export_select_month">Select month</string>
+    <string name="export_select_month_desc">Export your monthly statement as CSV or formatted PDF.</string>
+    <string name="export_csv_button">Export CSV</string>
+    <string name="export_pdf_button">Export PDF</string>
+    <string name="export_preparing">Preparing export…</string>
+    <string name="try_again">Try again</string>
 </resources>
