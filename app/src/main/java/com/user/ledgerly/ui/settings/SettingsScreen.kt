@@ -81,6 +81,7 @@ fun SettingsRoute(
     onNavigateToCategoriesAndRules: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToImportExport: () -> Unit = {},
+    onNavigateToSavingsTips: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -135,6 +136,7 @@ fun SettingsRoute(
         onNavigateToCategoriesAndRules = onNavigateToCategoriesAndRules,
         onNavigateToBudgets = onNavigateToBudgets,
         onNavigateToImportExport = onNavigateToImportExport,
+        onNavigateToSavingsTips = onNavigateToSavingsTips,
         onToggleAppLock = viewModel::onToggleAppLock,
         onToggleBiometricUnlock = viewModel::onToggleBiometricUnlock,
         onToggleSmsCapture = { enabled ->
@@ -192,6 +194,7 @@ fun SettingsScreen(
     onNavigateToCategoriesAndRules: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToImportExport: () -> Unit = {},
+    onNavigateToSavingsTips: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     onToggleBiometricUnlock: (Boolean) -> Unit = {},
     onToggleSmsCapture: (Boolean) -> Unit = {},
@@ -418,7 +421,20 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 5. Appearance
+                    // 5. Saving
+                    item {
+                        SettingsSection(title = "Saving", containerColor = containerColor) {
+                            SettingsActionRow(
+                                icon = Icons.Outlined.Star,
+                                title = "Spending limit & saving tips",
+                                trailingText = "From your average",
+                                onClick = onNavigateToSavingsTips,
+                                testTag = "row_savings_tips"
+                            )
+                        }
+                    }
+
+                    // 6. Appearance
                     item {
                         SettingsSection(title = "Appearance", containerColor = containerColor) {
                             Column(
@@ -484,7 +500,7 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 6. About
+                    // 7. About
                     item {
                         SettingsSection(title = "About", containerColor = containerColor) {
                             Row(

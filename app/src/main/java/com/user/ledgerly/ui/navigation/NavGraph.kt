@@ -42,6 +42,7 @@ import com.user.ledgerly.ui.lock.AppLockCoordinator
 import com.user.ledgerly.ui.lock.LockRoute
 import com.user.ledgerly.ui.onboarding.OnboardingRoute
 import com.user.ledgerly.ui.rules.CategoriesAndRulesRoute
+import com.user.ledgerly.ui.savings.SavingsTipsRoute
 import com.user.ledgerly.ui.settings.SettingsRoute
 import com.user.ledgerly.ui.theme.LedgerlyTheme
 import com.user.ledgerly.ui.transactions.TransactionsRoute
@@ -68,6 +69,7 @@ private const val ONBOARDING_ROUTE = "onboarding"
 private const val CATEGORIES_AND_RULES_ROUTE = "categories_and_rules"
 private const val BUDGETS_ROUTE = "budgets"
 private const val IMPORT_EXPORT_ROUTE = "import_export"
+private const val SAVINGS_TIPS_ROUTE = "savings_tips"
 
 @HiltViewModel
 class AppNavViewModel @Inject constructor(
@@ -116,7 +118,8 @@ fun AppNavHost(
         currentDestination?.route == ONBOARDING_ROUTE ||
         currentDestination?.route == CATEGORIES_AND_RULES_ROUTE ||
         currentDestination?.route == BUDGETS_ROUTE ||
-        currentDestination?.route == IMPORT_EXPORT_ROUTE
+        currentDestination?.route == IMPORT_EXPORT_ROUTE ||
+        currentDestination?.route == SAVINGS_TIPS_ROUTE
     val showFab = currentDestination?.route == LedgerlyTab.Home.route ||
         currentDestination?.route == LedgerlyTab.Transactions.route
 
@@ -212,6 +215,9 @@ fun AppNavHost(
                     },
                     onNavigateToBudgets = {
                         navController.navigate(BUDGETS_ROUTE)
+                    },
+                    onNavigateToSavingsTips = {
+                        navController.navigate(SAVINGS_TIPS_ROUTE)
                     }
                 )
             }
@@ -240,6 +246,23 @@ fun AppNavHost(
                     },
                     onNavigateToImportExport = {
                         navController.navigate(IMPORT_EXPORT_ROUTE)
+                    },
+                    onNavigateToSavingsTips = {
+                        navController.navigate(SAVINGS_TIPS_ROUTE)
+                    }
+                )
+            }
+            composable(SAVINGS_TIPS_ROUTE) {
+                SavingsTipsRoute(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenTransactions = {
+                        navController.navigate(LedgerlyTab.Transactions.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }

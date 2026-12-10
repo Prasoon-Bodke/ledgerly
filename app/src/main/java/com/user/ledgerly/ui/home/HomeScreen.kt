@@ -51,9 +51,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.user.ledgerly.domain.model.Category
 import com.user.ledgerly.domain.model.CategoryTotal
 import com.user.ledgerly.domain.model.Transaction
+import com.user.ledgerly.domain.model.SavingTip
+import com.user.ledgerly.domain.model.SpendLimit
+import com.user.ledgerly.domain.model.SavingTipSeverity
+import com.user.ledgerly.domain.model.SavingTipType
 import com.user.ledgerly.ui.components.AmountText
 import com.user.ledgerly.ui.components.CategoryIcon
 import com.user.ledgerly.ui.components.EmptyState
+import com.user.ledgerly.ui.components.SavingTipCard
+import com.user.ledgerly.ui.components.SpendLimitCard
 import com.user.ledgerly.ui.components.TransactionRow
 import com.user.ledgerly.ui.theme.LedgerlySpacing
 import com.user.ledgerly.ui.theme.LedgerlyTheme
@@ -63,6 +69,7 @@ fun HomeRoute(
     onNavigateToTransactions: () -> Unit,
     onNavigateToAddTransaction: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToSavingsTips: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -73,6 +80,7 @@ fun HomeRoute(
         onNavigateToTransactions = onNavigateToTransactions,
         onNavigateToAddTransaction = onNavigateToAddTransaction,
         onNavigateToBudgets = onNavigateToBudgets,
+        onNavigateToSavingsTips = onNavigateToSavingsTips,
         modifier = modifier
     )
 }
@@ -84,6 +92,7 @@ fun HomeScreen(
     onNavigateToTransactions: () -> Unit = {},
     onNavigateToAddTransaction: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToSavingsTips: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when (uiState) {
@@ -276,6 +285,25 @@ fun HomeScreen(
                                 .clip(LedgerlyTheme.shapes.large)
                                 .clickable(onClick = onNavigateToBudgets)
                         )
+                    }
+                }
+
+                // Learned spending limit, current month only
+                if (uiState.selectedMonth.monthKey == uiState.availableMonths.first().monthKey) {
+                    item {
+                        SpendLimitCard(
+                            limit = uiState.spendLimit,
+                            onSeeTips = onNavigateToSavingsTips
+                        )
+                    }
+
+                    uiState.topTip?.let { tip ->
+                        item {
+                            SavingTipCard(
+                                tip = tip,
+                                onClick = onNavigateToSavingsTips
+                            )
+                        }
                     }
                 }
 
@@ -518,6 +546,29 @@ private val previewHomeState = HomeUiState.Content(
     todaySpentPaise = 32000L,
     budgetLeftPaise = 655000L,
     isOverBudget = false,
+    spendLimit = SpendLimit(
+        baselineMonthlyPaise = 1_500_000L,
+        baselineDailyPaise = 48_387L,
+        limitPaise = 1_350_000L,
+        spentPaise = 620_000L,
+        todaySpentPaise = 42_000L,
+        dailyAllowancePaise = 43_548L,
+        currentDailyAveragePaise = 41_333L,
+        projectedMonthSpendPaise = 1_281_323L,
+        daysInMonth = 31,
+        daysRemaining = 16,
+        cutPercent = 10,
+        isReady = true
+    ),
+    topTip = SavingTip(
+        id = "category_1",
+        type = SavingTipType.CATEGORY_JUMP,
+        severity = SavingTipSeverity.WARNING,
+        title = "Food & Dining is up 42%",
+        description = "You spent ₹4,200 on Food & Dining this month. A normal month is ₹2,950.",
+        actionLabel = "View Food & Dining",
+        potentialSavingPaise = 125_000L
+    ),
     topCategories = listOf(
         CategoryTotal(1L, "Food & Dining", "restaurant", 0xFFE91E63.toInt(), 627000L, 6, 34f),
         CategoryTotal(2L, "Shopping", "shopping_bag", 0xFF9C27B0.toInt(), 443000L, 3, 24f),

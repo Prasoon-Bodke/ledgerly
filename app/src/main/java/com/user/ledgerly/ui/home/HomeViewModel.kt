@@ -8,9 +8,13 @@ import com.user.ledgerly.domain.model.Category
 import com.user.ledgerly.domain.model.CategoryTotal
 import com.user.ledgerly.domain.model.MonthSummary
 import com.user.ledgerly.domain.model.PercentChange
+import com.user.ledgerly.domain.model.SavingTip
+import com.user.ledgerly.domain.model.SpendLimit
 import com.user.ledgerly.domain.model.Transaction
 import com.user.ledgerly.domain.usecase.BudgetSummary
 import com.user.ledgerly.domain.usecase.GetAnalyticsSummary
+import com.user.ledgerly.domain.usecase.GetSavingsTips
+import com.user.ledgerly.domain.usecase.GetSpendLimit
 import com.user.ledgerly.domain.usecase.ObserveTransactions
 import com.user.ledgerly.domain.usecase.TodaySummary
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,6 +47,8 @@ sealed interface HomeUiState {
         val todaySpentPaise: Long,
         val budgetLeftPaise: Long,
         val isOverBudget: Boolean,
+        val spendLimit: SpendLimit = SpendLimit.NotReady,
+        val topTip: SavingTip? = null,
         val topCategories: List<CategoryTotal>,
         val recentTransactions: List<Transaction>,
         val categoriesById: Map<Long, Category>
@@ -53,7 +59,9 @@ sealed interface HomeUiState {
 class HomeViewModel @Inject constructor(
     getAnalyticsSummary: GetAnalyticsSummary,
     observeTransactions: ObserveTransactions,
-    categoryRepository: CategoryRepository
+    categoryRepository: CategoryRepository,
+    getSpendLimit: GetSpendLimit,
+    getSavingsTips: GetSavingsTips
 ) : ViewModel() {
 
     private val availableMonths: List<MonthOption> = buildRecentMonths(6)
@@ -77,12 +85,20 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    private val savingsFlow = combine(
+        getSpendLimit(),
+        getSavingsTips()
+    ) { limit, tips ->
+        SavingsBundle(limit = limit, topTip = tips.firstOrNull())
+    }
+
     val uiState: StateFlow<HomeUiState> = combine(
         selectedMonthKey,
         analyticsFlow,
         observeTransactions(TransactionFilter(limit = 5)),
-        categoryRepository.observeAll()
-    ) { monthKey, analytics, transactions, categories ->
+        categoryRepository.observeAll(),
+        savingsFlow
+    ) { monthKey, analytics, transactions, categories, savings ->
         val currentMonthKey = availableMonths.first().monthKey
         val selectedOption = availableMonths.firstOrNull { it.monthKey == monthKey }
             ?: availableMonths.first()
@@ -111,6 +127,8 @@ class HomeViewModel @Inject constructor(
                 todaySpentPaise = analytics.todaySummary.expensePaise,
                 budgetLeftPaise = analytics.budgetSummary.remainingPaise,
                 isOverBudget = analytics.budgetSummary.isOverBudget,
+                spendLimit = savings.limit,
+                topTip = savings.topTip,
                 topCategories = analytics.categoryTotals.take(5),
                 recentTransactions = transactions,
                 categoriesById = categories.associateBy { it.id }
@@ -164,6 +182,11 @@ class HomeViewModel @Inject constructor(
         }
     }
 }
+
+private data class SavingsBundle(
+    val limit: SpendLimit,
+    val topTip: SavingTip?
+)
 
 private data class HomeAnalyticsBundle(
     val todaySummary: TodaySummary,
