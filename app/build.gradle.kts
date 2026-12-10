@@ -164,7 +164,6 @@ dependencies {
     kaptTest("com.google.dagger:hilt-android-compiler:$hiltVersion")
     testImplementation("androidx.room:room-testing:$roomVersion")
     testImplementation("org.mockito:mockito-core:5.8.0")
-    testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.1")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:$espressoVersion")
     androidTestImplementation(platform("androidx.compose:compose-bom:$composeBomVersion"))
