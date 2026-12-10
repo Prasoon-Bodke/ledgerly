@@ -1,7 +1,12 @@
 package com.user.ledgerly.di
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
 import com.user.ledgerly.BuildConfig
+import com.user.ledgerly.capture.RealCaptureRepository
+import com.user.ledgerly.data.dao.CategoryDao
 import com.user.ledgerly.data.db.AppDatabase
 import com.user.ledgerly.data.fake.FakeAppLockManager
 import com.user.ledgerly.data.fake.FakeBudgetRepository
@@ -9,8 +14,11 @@ import com.user.ledgerly.data.fake.FakeCaptureRepository
 import com.user.ledgerly.data.fake.FakeCategoryRepository
 import com.user.ledgerly.data.fake.FakeSettingsRepository
 import com.user.ledgerly.data.fake.FakeTransactionRepository
+import com.user.ledgerly.data.repository.AccountRepository
 import com.user.ledgerly.data.repository.BudgetRepositoryImpl
 import com.user.ledgerly.data.repository.CategoryRepositoryImpl
+import com.user.ledgerly.data.repository.CsvExportRepository
+import com.user.ledgerly.data.repository.CsvImportExportRepository
 import com.user.ledgerly.data.repository.MerchantRuleRepositoryImpl
 import com.user.ledgerly.data.repository.RealAppLockManager
 import com.user.ledgerly.data.repository.TransactionRepositoryImpl
@@ -21,13 +29,21 @@ import com.user.ledgerly.domain.enums.CategoryRepository
 import com.user.ledgerly.domain.enums.MerchantRuleRepository
 import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.domain.enums.TransactionRepository
+import com.user.ledgerly.parser.ParserManager
 import dagger.Module
 import dagger.Provides
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+private val Context.csvMappingPrefs: DataStore<Preferences> by
+    preferencesDataStore(name = "csv_mapping_prefs")
+
+/**
+ * The single place that binds domain interfaces to implementations.
+ * The USE_FAKE_REPOSITORIES flag decides between demo data and Room.
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 object RepositorySelectorModule {
@@ -64,25 +80,19 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideSettingsRepository(): SettingsRepository {
-        return if (BuildConfig.USE_FAKE_REPOSITORIES) {
-            FakeSettingsRepository()
-        } else {
-            // Real settings repository would use DataStore
-            // For now, return fake to maintain compatibility
-            FakeSettingsRepository()
-        }
-    }
+    fun provideSettingsRepository(): SettingsRepository = FakeSettingsRepository()
 
     @Provides
     @Singleton
-    fun provideCaptureRepository(): CaptureRepository {
+    fun provideCaptureRepository(
+        @ApplicationContext context: Context,
+        parserManager: ParserManager,
+        transactionRepository: TransactionRepositoryImpl
+    ): CaptureRepository {
         return if (BuildConfig.USE_FAKE_REPOSITORIES) {
             FakeCaptureRepository()
         } else {
-            // Real capture repository would use actual permission/capture logic
-            // For now, return fake to maintain compatibility
-            FakeCaptureRepository()
+            RealCaptureRepository(context, parserManager, transactionRepository)
         }
     }
 
@@ -100,5 +110,51 @@ object RepositorySelectorModule {
     @Singleton
     fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepository {
         return MerchantRuleRepositoryImpl(db.merchantRuleDao())
+    }
+
+    @Provides
+    @Singleton
+    fun provideTransactionDao(db: AppDatabase): com.user.ledgerly.data.dao.TransactionDao =
+        db.transactionDao()
+
+    @Provides
+    @Singleton
+    fun provideBudgetDao(db: AppDatabase): com.user.ledgerly.data.dao.BudgetDao =
+        db.budgetDao()
+
+    @Provides
+    @Singleton
+    fun provideMerchantRuleDao(db: AppDatabase): com.user.ledgerly.data.dao.MerchantRuleDao =
+        db.merchantRuleDao()
+
+    @Provides
+    @Singleton
+    fun provideCategoryDao(db: AppDatabase): CategoryDao = db.categoryDao()
+
+    @Provides
+    @Singleton
+    fun provideAccountRepository(db: AppDatabase): AccountRepository {
+        return AccountRepository(db.accountDao())
+    }
+
+    @Provides
+    @Singleton
+    fun provideCsvImportExportRepository(
+        db: AppDatabase,
+        @ApplicationContext context: Context
+    ): CsvImportExportRepository {
+        return CsvImportExportRepository(db.transactionDao(), context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideCsvExportRepository(db: AppDatabase): CsvExportRepository {
+        return CsvExportRepository(db.transactionDao())
+    }
+
+    @Provides
+    @Singleton
+    fun provideCsvMappingDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
+        return context.csvMappingPrefs
     }
 }

@@ -41,6 +41,19 @@ data class ParsedSms(
     }
 }
 
+private fun normalizePaymentApp(sender: String): String = when {
+    sender.contains("hdfc", ignoreCase = true) -> "HDFC Bank"
+    sender.contains("icici", ignoreCase = true) -> "ICICI Bank"
+    sender.contains("sbi", ignoreCase = true) -> "SBI"
+    sender.contains("axis", ignoreCase = true) -> "Axis Bank"
+    sender.contains("kotak", ignoreCase = true) -> "Kotak Bank"
+    sender.contains("paytm", ignoreCase = true) -> "Paytm"
+    sender.contains("phonepe", ignoreCase = true) -> "PhonePe"
+    sender.contains("gpay", ignoreCase = true) -> "Google Pay"
+    sender.contains("google", ignoreCase = true) -> "Google Pay"
+    else -> sender
+}
+
 abstract class BaseBankSmsParser : BankSmsParser {
     protected val amountPattern = Pattern.compile(
         "(?:rs\\.?|inr|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)",

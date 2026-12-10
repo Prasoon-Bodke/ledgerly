@@ -157,8 +157,7 @@ class DefaultCategorizerEngine : CategorizerEngine {
         // Rules are already sorted by priority DESC from the repository
         for (rule in merchantRules) {
             if (rule.matches(transaction)) {
-                return categoryMap[rule.categoryId]?.id ?: categoryMap[rule.categoryId.toString().lowercase()]?.id
-                    ?: categoryMap.values.firstOrNull { it.id == rule.categoryId }?.id
+                return categoryMap.values.firstOrNull { it.id == rule.categoryId }?.id
             }
         }
 

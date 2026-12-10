@@ -89,39 +89,3 @@ object CategorizerModule {
     fun provideCategorizerEngine(): CategorizerEngine = DefaultCategorizerEngine()
 }
 
-@Module
-@InstallIn(SingletonComponent::class)
-object RepositoryModule {
-    @Provides
-    @Singleton
-    fun provideTransactionRepository(db: AppDatabase): com.user.ledgerly.data.repository.TransactionRepository {
-        return com.user.ledgerly.data.repository.TransactionRepository(db.transactionDao())
-    }
-
-    @Provides
-    @Singleton
-    fun provideAccountRepository(db: AppDatabase): com.user.ledgerly.data.repository.AccountRepository {
-        return com.user.ledgerly.data.repository.AccountRepository(db.accountDao())
-    }
-
-    @Provides
-    @Singleton
-    fun provideCategoryRepository(db: AppDatabase): com.user.ledgerly.data.repository.CategoryRepository {
-        return com.user.ledgerly.data.repository.CategoryRepository(db.categoryDao())
-    }
-
-    @Provides
-    @Singleton
-    fun provideCsvImportExportRepository(
-        db: AppDatabase,
-        @ApplicationContext context: Context
-    ): com.user.ledgerly.data.repository.CsvImportExportRepository {
-        return com.user.ledgerly.data.repository.CsvImportExportRepository(db.transactionDao(), context)
-    }
-
-    @Provides
-    @Singleton
-    fun provideCsvExportRepository(db: AppDatabase): com.user.ledgerly.data.repository.CsvExportRepository {
-        return com.user.ledgerly.data.repository.CsvExportRepository(db.transactionDao())
-    }
-}

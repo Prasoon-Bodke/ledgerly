@@ -30,7 +30,7 @@ class SmsReceiver : BroadcastReceiver() {
 
         pdus?.forEach { pdu ->
             val message = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Telephony.Sms.Intents.createFromPdu(pdu as ByteArray, format)
+                SmsMessage.createFromPdu(pdu as ByteArray, format)
             } else {
                 SmsMessage.createFromPdu(pdu as ByteArray)
             }

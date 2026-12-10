@@ -7,12 +7,11 @@ import com.user.ledgerly.data.repository.AccountRepository
 import com.user.ledgerly.data.repository.CategoryRepository
 import com.user.ledgerly.data.repository.MerchantRuleRepositoryImpl
 import com.user.ledgerly.data.repository.TransactionRepository
+import com.user.ledgerly.domain.model.AccountType
 import com.user.ledgerly.domain.model.Transaction
 import com.user.ledgerly.parser.ParsedTransaction
 import com.user.ledgerly.categorizer.CategorizerEngine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 class TransactionProcessWorker @Inject constructor(
@@ -73,7 +72,7 @@ class TransactionProcessWorker @Inject constructor(
             val parsed = fromInputData(inputData)
 
             // Check for duplicate
-            val existing = transactionRepository.getByUpiRef(parsed.upiRef).first()
+            val existing = transactionRepository.getByUpiRef(parsed.upiRef)
             if (existing != null) {
                 Result.success()
             } else {
@@ -143,7 +142,7 @@ class TransactionProcessWorker @Inject constructor(
                 name = accountName,
                 vpa = vpa,
                 bankName = bankName,
-                accountType = "SAVINGS"
+                accountType = AccountType.SAVINGS
             )
             return accountRepository.insert(newAccount)
         }
