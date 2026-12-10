@@ -15,6 +15,11 @@ interface SettingsRepository {
     // Budget defaults
     val defaultMonthlyBudgetPaise: Flow<Long>
 
+    // Learned spending limit
+    val savingsCutPercent: Flow<Int>            // 0..50, default 10
+    val spendingLimitMonths: Flow<Int>          // 1..12, default 3
+    val spendingLimitOverridePaise: Flow<Long>  // 0 = use the learned average
+
     // Notifications
     val dailySummaryEnabled: Flow<Boolean>
     val budgetAlertEnabled: Flow<Boolean>
@@ -32,6 +37,9 @@ interface SettingsRepository {
     suspend fun setCurrency(currency: String)
     suspend fun setLanguage(language: String)
     suspend fun setDefaultMonthlyBudget(budgetPaise: Long)
+    suspend fun setSavingsCutPercent(percent: Int)
+    suspend fun setSpendingLimitMonths(months: Int)
+    suspend fun setSpendingLimitOverride(limitPaise: Long)
     suspend fun setDailySummaryEnabled(enabled: Boolean)
     suspend fun setBudgetAlertEnabled(enabled: Boolean)
     suspend fun setWeeklyReportEnabled(enabled: Boolean)

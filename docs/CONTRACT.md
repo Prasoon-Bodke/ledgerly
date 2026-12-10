@@ -807,6 +807,28 @@ All DAOs expose Flow-based queries for reactive UI:
 
 ---
 
+## Spending Limit and Saving Tips
+
+### Models
+- `SpendLimit` — learned limit with baseline, limit, spent, today, daily allowance, safe-to-spend per day, projection, status (`BudgetStatus`), `isReady`.
+- `SavingTip` — `id`, `type` (`SavingTipType`), `severity`, `title`, `description`, `actionLabel`, `potentialSavingPaise`.
+
+### Use Cases
+- `GetSpendLimit` — `Flow<SpendLimit>`. Uses the last 3 full months (IST), drops the largest 5% of payments, applies `savingsCutPercent`, and honours a manual limit. Ready at 20+ payments over 21+ days.
+- `GetSavingsTips` — `Flow<List<SavingTip>>`. Rules: pace, category jump, repeat merchant, small payments, weekend gap, subscription, 10% projection. All on device.
+- `SpendLimitCalculator` and `SavingTipsEngine` are pure and unit tested.
+
+### Settings Keys
+- `savingsCutPercent` (0..50, default 10)
+- `spendingLimitMonths` (1..12, default 3)
+- `spendingLimitOverridePaise` (0 = use the learned average)
+
+### UI
+- `SpendLimitCard` on Home (current month only).
+- `SavingsTipsScreen` at route `savings_tips`, opened from Home and Settings.
+
+---
+
 ## Version
 **CONTRACT v2.0** - 2024-12-02
 

@@ -1,13 +1,10 @@
 package com.user.ledgerly.data.fake
 
-import com.user.ledgerly.domain.enums.PermissionStatus
 import com.user.ledgerly.domain.enums.SettingsRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.flow.SharingStarted
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,58 +19,29 @@ class FakeSettingsRepository @Inject constructor() : SettingsRepository {
     private val _selectedCurrency = MutableStateFlow("INR")
     private val _selectedLanguage = MutableStateFlow("en")
     private val _defaultMonthlyBudgetPaise = MutableStateFlow(3000000L) // ₹30,000
+    private val _savingsCutPercent = MutableStateFlow(10)
+    private val _spendingLimitMonths = MutableStateFlow(3)
+    private val _spendingLimitOverridePaise = MutableStateFlow(0L)
     private val _dailySummaryEnabled = MutableStateFlow(true)
     private val _budgetAlertEnabled = MutableStateFlow(true)
     private val _weeklyReportEnabled = MutableStateFlow(false)
     private val _isOnboardingCompleted = MutableStateFlow(false)
 
-    override val isBiometricEnabled: Flow<Boolean> = _isBiometricEnabled
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val isAutoCategorizeEnabled: Flow<Boolean> = _isAutoCategorizeEnabled
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), true)
-
-    override val isSmsPermissionGranted: Flow<Boolean> = _isSmsPermissionGranted
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val isNotificationPermissionGranted: Flow<Boolean> = _isNotificationPermissionGranted
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val selectedTheme: Flow<Int> = _selectedTheme
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), 0)
-
-    override val selectedCurrency: Flow<String> = _selectedCurrency
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), "INR")
-
-    override val selectedLanguage: Flow<String> = _selectedLanguage
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), "en")
-
-    override val defaultMonthlyBudgetPaise: Flow<Long> = _defaultMonthlyBudgetPaise
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), 3000000L)
-
-    override val dailySummaryEnabled: Flow<Boolean> = _dailySummaryEnabled
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), true)
-
-    override val budgetAlertEnabled: Flow<Boolean> = _budgetAlertEnabled
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), true)
-
-    override val weeklyReportEnabled: Flow<Boolean> = _weeklyReportEnabled
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val isOnboardingCompleted: Flow<Boolean> = _isOnboardingCompleted
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
+    override val isBiometricEnabled: Flow<Boolean> = _isBiometricEnabled.asStateFlow()
+    override val isAutoCategorizeEnabled: Flow<Boolean> = _isAutoCategorizeEnabled.asStateFlow()
+    override val isSmsPermissionGranted: Flow<Boolean> = _isSmsPermissionGranted.asStateFlow()
+    override val isNotificationPermissionGranted: Flow<Boolean> = _isNotificationPermissionGranted.asStateFlow()
+    override val selectedTheme: Flow<Int> = _selectedTheme.asStateFlow()
+    override val selectedCurrency: Flow<String> = _selectedCurrency.asStateFlow()
+    override val selectedLanguage: Flow<String> = _selectedLanguage.asStateFlow()
+    override val defaultMonthlyBudgetPaise: Flow<Long> = _defaultMonthlyBudgetPaise.asStateFlow()
+    override val savingsCutPercent: Flow<Int> = _savingsCutPercent.asStateFlow()
+    override val spendingLimitMonths: Flow<Int> = _spendingLimitMonths.asStateFlow()
+    override val spendingLimitOverridePaise: Flow<Long> = _spendingLimitOverridePaise.asStateFlow()
+    override val dailySummaryEnabled: Flow<Boolean> = _dailySummaryEnabled.asStateFlow()
+    override val budgetAlertEnabled: Flow<Boolean> = _budgetAlertEnabled.asStateFlow()
+    override val weeklyReportEnabled: Flow<Boolean> = _weeklyReportEnabled.asStateFlow()
+    override val isOnboardingCompleted: Flow<Boolean> = _isOnboardingCompleted.asStateFlow()
 
     override suspend fun setBiometricEnabled(enabled: Boolean) {
         delay(10)
@@ -113,6 +81,21 @@ class FakeSettingsRepository @Inject constructor() : SettingsRepository {
     override suspend fun setDefaultMonthlyBudget(budgetPaise: Long) {
         delay(10)
         _defaultMonthlyBudgetPaise.value = budgetPaise
+    }
+
+    override suspend fun setSavingsCutPercent(percent: Int) {
+        delay(10)
+        _savingsCutPercent.value = percent.coerceIn(0, 50)
+    }
+
+    override suspend fun setSpendingLimitMonths(months: Int) {
+        delay(10)
+        _spendingLimitMonths.value = months.coerceIn(1, 12)
+    }
+
+    override suspend fun setSpendingLimitOverride(limitPaise: Long) {
+        delay(10)
+        _spendingLimitOverridePaise.value = limitPaise.coerceAtLeast(0L)
     }
 
     override suspend fun setDailySummaryEnabled(enabled: Boolean) {
