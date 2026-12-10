@@ -1,14 +1,12 @@
 package com.user.ledgerly.data.fake
 
 import com.user.ledgerly.domain.enums.AppLockManager
-import com.user.ledgerly.domain.enums.AuthenticationResult
 import com.user.ledgerly.domain.enums.AuthMethod
+import com.user.ledgerly.domain.enums.AuthenticationResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.flow.SharingStarted
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,21 +21,10 @@ class FakeAppLockManager @Inject constructor() : AppLockManager {
     private var pinHash: String = ""
     private var pinSalt: Long = 0
 
-    override val isLockEnabled: Flow<Boolean> = _isLockEnabled
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val isLocked: Flow<Boolean> = _isLocked
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val biometricAvailable: Flow<Boolean> = _biometricAvailable
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), true)
-
-    override val hasPin: Flow<Boolean> = _hasPin
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
+    override val isLockEnabled: Flow<Boolean> = _isLockEnabled.asStateFlow()
+    override val isLocked: Flow<Boolean> = _isLocked.asStateFlow()
+    override val biometricAvailable: Flow<Boolean> = _biometricAvailable.asStateFlow()
+    override val hasPin: Flow<Boolean> = _hasPin.asStateFlow()
 
     override suspend fun setPin(pin: String): Boolean {
         delay(10)
@@ -60,7 +47,6 @@ class FakeAppLockManager @Inject constructor() : AppLockManager {
         if (!_isLockEnabled.value) {
             return AuthenticationResult.Success(AuthMethod.NONE)
         }
-        // In fake, always succeed with biometric
         _isLocked.value = false
         return AuthenticationResult.Success(AuthMethod.BIOMETRIC)
     }

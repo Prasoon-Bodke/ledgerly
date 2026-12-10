@@ -3,6 +3,8 @@ package com.user.ledgerly.domain.usecase
 import com.user.ledgerly.domain.enums.TransactionRepository
 import com.user.ledgerly.domain.model.CategoryTotal
 import com.user.ledgerly.domain.model.Insight
+import com.user.ledgerly.domain.model.InsightSeverity
+import com.user.ledgerly.domain.model.InsightType
 import com.user.ledgerly.domain.model.MerchantTotal
 import com.user.ledgerly.domain.model.MonthSummary
 import com.user.ledgerly.domain.model.Transaction

@@ -3,12 +3,11 @@ package com.user.ledgerly.data.fake
 import com.user.ledgerly.domain.enums.BudgetRepository
 import com.user.ledgerly.domain.model.Budget
 import com.user.ledgerly.domain.model.BudgetProgress
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.flow.SharingStarted
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,14 +19,9 @@ class FakeBudgetRepository @Inject constructor(
     private val idGenerator = java.util.concurrent.atomic.AtomicLong(1000)
     private val _budgets = MutableStateFlow<MutableMap<Long, Budget>>(mutableMapOf())
 
-    val budgetsFlow = _budgets
+    val budgetsFlow: Flow<List<Budget>> = _budgets
         .map { it.values.toList() }
         .distinctUntilChanged()
-        .shareIn(
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate),
-            SharingStarted.WhileSubscribed(),
-            emptyList()
-        )
 
     override suspend fun getById(id: Long): Budget? {
         delay(10)
@@ -35,7 +29,7 @@ class FakeBudgetRepository @Inject constructor(
     }
 
     override fun observeByMonth(month: String): Flow<List<Budget>> {
-        return budgetsFlow.map { it.filter { it.month == month } }
+        return budgetsFlow.map { it.filter { budget -> budget.month == month } }
     }
 
     override fun observeAll(): Flow<List<Budget>> = budgetsFlow
@@ -96,7 +90,8 @@ class FakeBudgetRepository @Inject constructor(
             Budget(categoryId = 10, month = month, limitPaise = 200000), // Transfers: ₹2,000
         )
 
-        return insertAll(defaults)
+        val ids = insertAll(defaults)
+        return defaults.mapIndexed { index, budget -> budget.copy(id = ids[index]) }
     }
 
     override suspend fun updateSpent(categoryId: Long, month: String, amountPaise: Long): Int {

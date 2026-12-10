@@ -8,116 +8,70 @@ import com.user.ledgerly.data.repository.CsvImportExportRepository.CsvColumnMapp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Repository for persisting CSV column mappings per bank/provider.
- * Uses DataStore for persistence.
+ * Remembers the CSV column mapping for each bank, in DataStore.
+ * The value is stored as plain text, one bank per record.
  */
 @Singleton
 class CsvColumnMappingRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>
 ) {
 
-    private val COLUMN_MAPPINGS_KEY = stringPreferencesKey("csv_column_mappings")
-
-    /**
-     * Store multiple bank mappings as a JSON list
-     */
-    @Serializable
-    data class BankMapping(
-        @SerialName("bank") val bankName: String,
-        @SerialName("date_idx") val dateIndex: Int = 0,
-        @SerialName("desc_idx") val descriptionIndex: Int = 1,
-        @SerialName("debit_idx") val debitIndex: Int = 2,
-        @SerialName("credit_idx") val creditIndex: Int = 3,
-        @SerialName("type_idx") val typeIndex: Int = -1,
-        @SerialName("bal_idx") val balanceIndex: Int = -1
-    )
-
-    @Serializable
-    data class BankMappings(
-        val mappings: List<BankMapping> = emptyList()
-    )
+    private val mappingsKey = stringPreferencesKey("csv_column_mappings")
 
     suspend fun saveMapping(bankName: String, mapping: CsvColumnMapping) {
-        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-
-        // Read current mappings
-        val current = dataStore.data.first()[COLUMN_MAPPINGS_KEY]
-        val existing = if (current != null) {
-            json.decodeFromString(BankMappings.serializer(), current).mappings.toMutableList()
-        } else {
-            mutableListOf()
-        }
-
-        // Update or add mapping for this bank
-        val newMapping = BankMapping(
-            bankName = bankName,
-            dateIndex = mapping.dateIndex,
-            descriptionIndex = mapping.descriptionIndex,
-            debitIndex = mapping.debitIndex,
-            creditIndex = mapping.creditIndex,
-            typeIndex = mapping.typeIndex,
-            balanceIndex = mapping.balanceIndex
-        )
-
-        existing.removeAll { it.bankName == bankName }
-        existing.add(newMapping)
-
-        val allMappings = BankMappings(existing)
-        val encoded = json.encodeToString(allMappings)
-
+        val current = readMappings()
+        val updated = current + (bankName to mapping)
         dataStore.edit { prefs ->
-            prefs[COLUMN_MAPPINGS_KEY] = encoded
+            prefs[mappingsKey] = encode(updated)
         }
     }
 
-    suspend fun getMapping(bankName: String): CsvColumnMapping? {
-        val encoded = dataStore.data.first()[COLUMN_MAPPINGS_KEY] ?: return null
-        try {
-            val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-            val allMappings = json.decodeFromString(BankMappings.serializer(), encoded)
-            val found = allMappings.mappings.find { it.bankName == bankName }
-            return found?.let {
-                CsvColumnMapping(
-                    dateIndex = it.dateIndex,
-                    descriptionIndex = it.descriptionIndex,
-                    debitIndex = it.debitIndex,
-                    creditIndex = it.creditIndex,
-                    typeIndex = it.typeIndex,
-                    balanceIndex = it.balanceIndex
-                )
-            }
-        } catch (e: Exception) {
-            return null
-        }
-    }
+    suspend fun getMapping(bankName: String): CsvColumnMapping? = readMappings()[bankName]
 
     val allMappings: Flow<Map<String, CsvColumnMapping>> = dataStore.data.map { prefs ->
-        val encoded = prefs[COLUMN_MAPPINGS_KEY] ?: return@map emptyMap()
-        try {
-            val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-            val allMappings = json.decodeFromString(BankMappings.serializer(), encoded)
-            allMappings.mappings.associate { it.bankName to CsvColumnMapping(
-                dateIndex = it.dateIndex,
-                descriptionIndex = it.descriptionIndex,
-                debitIndex = it.debitIndex,
-                creditIndex = it.creditIndex,
-                typeIndex = it.typeIndex,
-                balanceIndex = it.balanceIndex
-            )}
-        } catch (e: Exception) {
-            emptyMap()
-        }
+        decode(prefs[mappingsKey])
     }
 
-    companion object {
-        private operator fun Preferences.get(key: Preferences.Key<String>): String? {
-            return this[key]
+    private suspend fun readMappings(): Map<String, CsvColumnMapping> =
+        decode(dataStore.data.first()[mappingsKey])
+
+    private fun encode(mappings: Map<String, CsvColumnMapping>): String =
+        mappings.entries.joinToString(RECORD_SEPARATOR) { (bank, mapping) ->
+            listOf(
+                bank,
+                mapping.dateIndex,
+                mapping.descriptionIndex,
+                mapping.debitIndex,
+                mapping.creditIndex,
+                mapping.typeIndex,
+                mapping.balanceIndex
+            ).joinToString(FIELD_SEPARATOR)
         }
+
+    private fun decode(raw: String?): Map<String, CsvColumnMapping> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return raw.split(RECORD_SEPARATOR)
+            .mapNotNull { record ->
+                val parts = record.split(FIELD_SEPARATOR)
+                if (parts.size < 7) return@mapNotNull null
+                parts[0] to CsvColumnMapping(
+                    dateIndex = parts[1].toIntOrNull() ?: 0,
+                    descriptionIndex = parts[2].toIntOrNull() ?: 1,
+                    debitIndex = parts[3].toIntOrNull() ?: 2,
+                    creditIndex = parts[4].toIntOrNull() ?: 3,
+                    typeIndex = parts[5].toIntOrNull() ?: -1,
+                    balanceIndex = parts[6].toIntOrNull() ?: -1
+                )
+            }
+            .toMap()
+    }
+
+    private companion object {
+        const val RECORD_SEPARATOR = ";"
+        const val FIELD_SEPARATOR = "|"
     }
 }

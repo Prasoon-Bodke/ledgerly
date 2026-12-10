@@ -29,7 +29,7 @@ class CsvExportRepository @Inject constructor(
                 val desc = tx.merchantClean ?: tx.merchantRaw ?: "N/A"
                 val amount = Transaction.formatAmount(kotlin.math.abs(tx.amountPaise))
 
-                if (tx.type == TransactionType.DEBIT || tx.derivedIsExpense) {
+                if (tx.type == TransactionType.DEBIT) {
                     writer.println("$date,$desc,-$amount,,$amount")
                 } else {
                     writer.println("$date,$desc,,$amount,$amount")

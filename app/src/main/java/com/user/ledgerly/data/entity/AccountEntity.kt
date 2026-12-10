@@ -29,7 +29,7 @@ data class AccountEntity(
     val isDefault: Boolean = false,
 
     @ColumnInfo(name = "color")
-    val color: Int = 0xFF2196F3,
+    val color: Int = 0xFF2196F3.toInt(),
 
     @ColumnInfo(name = "icon")
     val icon: String?,

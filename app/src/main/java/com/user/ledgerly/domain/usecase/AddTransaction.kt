@@ -7,11 +7,11 @@ import javax.inject.Inject
 class AddTransaction @Inject constructor(
     private val transactionRepository: TransactionRepository
 ) {
-    operator fun invoke(transaction: Transaction): Result<Long> {
+    suspend operator fun invoke(transaction: Transaction): Result<Long> {
         return validateAndInsert(transaction)
     }
 
-    operator fun invoke(transactions: List<Transaction>): Result<List<Long>> {
+    suspend operator fun invoke(transactions: List<Transaction>): Result<List<Long>> {
         val results = mutableListOf<Result<Long>>()
         for (tx in transactions) {
             results.add(validateAndInsert(tx))
@@ -24,7 +24,7 @@ class AddTransaction @Inject constructor(
         }
     }
 
-    private fun validateAndInsert(transaction: Transaction): Result<Long> {
+    private suspend fun validateAndInsert(transaction: Transaction): Result<Long> {
         // Reject zero or negative amounts
         if (transaction.amountPaise <= 0) {
             return Result.Failure("Amount must be positive (got ${transaction.amountPaise} paise)")

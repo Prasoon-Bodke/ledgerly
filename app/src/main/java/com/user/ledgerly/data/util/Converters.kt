@@ -1,11 +1,13 @@
 package com.user.ledgerly.data.util
 
 import androidx.room.TypeConverter
+import com.user.ledgerly.domain.model.TransactionType
 
 class Converters {
     @TypeConverter
-    fun fromTimestamp(value: Long?): Long? = value
+    fun fromTransactionType(value: TransactionType): String = value.name
 
     @TypeConverter
-    fun toTimestamp(value: Long?): Long? = value
+    fun toTransactionType(value: String): TransactionType =
+        runCatching { TransactionType.valueOf(value) }.getOrDefault(TransactionType.DEBIT)
 }

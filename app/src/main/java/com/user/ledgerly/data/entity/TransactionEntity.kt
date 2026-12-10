@@ -9,11 +9,11 @@ import com.user.ledgerly.domain.model.TransactionType
 @Entity(
     tableName = "transactions",
     indices = [
-        Index(value = ["upiRefNo"], unique = true),
+        Index(value = ["upi_ref_no"], unique = true),
         Index(value = ["timestamp"]),
-        Index(value = ["categoryId"]),
-        Index(value = ["accountLast4"]),
-        Index(value = ["merchantClean"]),
+        Index(value = ["category_id"]),
+        Index(value = ["account_last4"]),
+        Index(value = ["merchant_clean"]),
     ]
 )
 data class TransactionEntity(

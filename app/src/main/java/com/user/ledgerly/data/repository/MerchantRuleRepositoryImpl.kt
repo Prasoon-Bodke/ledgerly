@@ -2,8 +2,10 @@ package com.user.ledgerly.data.repository
 
 import com.user.ledgerly.data.dao.MerchantRuleDao
 import com.user.ledgerly.data.entity.MerchantRuleEntity
+import com.user.ledgerly.domain.enums.MerchantRuleRepository
 import com.user.ledgerly.domain.model.MerchantRule
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,41 +13,45 @@ import javax.inject.Singleton
 @Singleton
 class MerchantRuleRepositoryImpl @Inject constructor(
     private val merchantRuleDao: MerchantRuleDao
-) {
-    suspend fun getById(id: Long): MerchantRule? {
-        val entity = merchantRuleDao.getById(id).firstOrNull()
-        return entity?.toDomain()
+) : MerchantRuleRepository {
+
+    override suspend fun getById(id: Long): MerchantRule? {
+        return merchantRuleDao.getById(id).firstOrNull()?.toDomain()
     }
 
-    fun getAllActive(): Flow<List<MerchantRule>> {
+    override fun getAllActive(): Flow<List<MerchantRule>> {
         return merchantRuleDao.getAllActive().map { entities ->
             entities.map { it.toDomain() }
         }
     }
 
-    fun getAll(): Flow<List<MerchantRule>> {
+    override fun getAll(): Flow<List<MerchantRule>> {
         return merchantRuleDao.getAll().map { entities ->
             entities.map { it.toDomain() }
         }
     }
 
-    suspend fun insert(rule: MerchantRule): Long {
+    override suspend fun insert(rule: MerchantRule): Long {
         return merchantRuleDao.insert(rule.toEntity())
     }
 
-    suspend fun insertAll(rules: List<MerchantRule>): List<Long> {
+    override suspend fun insertAll(rules: List<MerchantRule>): List<Long> {
         return merchantRuleDao.insertAll(rules.map { it.toEntity() })
     }
 
-    suspend fun update(rule: MerchantRule): Int {
+    override suspend fun update(rule: MerchantRule): Int {
         return merchantRuleDao.update(rule.toEntity())
     }
 
-    suspend fun delete(id: Long): Int {
-        return merchantRuleDao.delete(id)
+    override suspend fun delete(id: Long): Int {
+        val entity = merchantRuleDao.getById(id).firstOrNull() ?: return 0
+        return merchantRuleDao.delete(entity)
     }
 
-    suspend fun findMatchingRule(merchantName: String, merchantVpa: String?): MerchantRule? {
+    override suspend fun findMatchingRule(
+        merchantName: String,
+        merchantVpa: String?
+    ): MerchantRule? {
         return merchantRuleDao.findMatchingRule(merchantName, merchantVpa)?.toDomain()
     }
 }

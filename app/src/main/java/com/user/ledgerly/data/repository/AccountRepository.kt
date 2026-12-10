@@ -3,6 +3,7 @@ package com.user.ledgerly.data.repository
 import com.user.ledgerly.data.dao.AccountDao
 import com.user.ledgerly.data.entity.AccountEntity
 import com.user.ledgerly.domain.model.Account
+import com.user.ledgerly.domain.model.AccountType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -52,7 +53,8 @@ class AccountRepository @Inject constructor(
             name = entity.name,
             vpa = entity.vpa,
             bankName = entity.bankName,
-            accountType = entity.accountType,
+            accountType = runCatching { AccountType.valueOf(entity.accountType) }
+                .getOrDefault(AccountType.OTHER),
             isDefault = entity.isDefault,
             color = entity.color,
             icon = entity.icon,
@@ -66,7 +68,7 @@ class AccountRepository @Inject constructor(
             name = domain.name,
             vpa = domain.vpa,
             bankName = domain.bankName,
-            accountType = domain.accountType,
+            accountType = domain.accountType.name,
             isDefault = domain.isDefault,
             color = domain.color,
             icon = domain.icon,

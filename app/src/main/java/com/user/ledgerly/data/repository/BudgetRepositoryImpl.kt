@@ -7,6 +7,7 @@ import com.user.ledgerly.domain.model.Budget
 import com.user.ledgerly.domain.model.BudgetProgress
 import com.user.ledgerly.domain.model.BudgetStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,7 +47,8 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(id: Long): Int {
-        return budgetDao.delete(id)
+        val entity = budgetDao.getById(id).firstOrNull() ?: return 0
+        return budgetDao.delete(entity)
     }
 
     override suspend fun deleteByMonth(month: String): Int {
@@ -54,7 +56,7 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getOrCreateDefaults(month: String): List<Budget> {
-        val existing = budgetDao.getByMonth(month).firstOrNull() ?: emptyList()
+        val existing = budgetDao.getByMonth(month).firstOrNull().orEmpty()
         if (existing.isNotEmpty()) {
             return existing.map { it.toDomain() }
         }
@@ -70,7 +72,8 @@ class BudgetRepositoryImpl @Inject constructor(
             Budget(categoryId = 9, month = month, limitPaise = 2500000), // Rent: ₹25,000
         )
 
-        return insertAll(defaults)
+        val ids = insertAll(defaults)
+        return defaults.mapIndexed { index, budget -> budget.copy(id = ids[index]) }
     }
 
     override suspend fun updateSpent(categoryId: Long, month: String, amountPaise: Long): Int {
@@ -92,7 +95,7 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getMonthlyBudgetProgress(month: String): List<BudgetProgress> {
-        val budgets = budgetDao.getByMonth(month).firstOrNull() ?: emptyList()
+        val budgets = budgetDao.getByMonth(month).firstOrNull().orEmpty()
         return budgets.map { BudgetProgress.fromBudget(it.toDomain()) }
     }
 }

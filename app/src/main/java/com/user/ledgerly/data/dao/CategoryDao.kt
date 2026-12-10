@@ -40,11 +40,9 @@ interface CategoryDao {
     suspend fun getByIds(ids: List<Long>): List<CategoryEntity>
 
     @Transaction
-    @Query("SELECT * FROM categories WHERE parent_id IS NULL ORDER BY sort_order, name")
-    suspend fun getAllWithChildren(): List<CategoryWithChildren>
+    @Query("SELECT * FROM categories ORDER BY sort_order, name")
+    suspend fun getAllOnce(): List<CategoryEntity>
 
-    data class CategoryWithChildren(
-        val category: CategoryEntity,
-        val children: List<CategoryEntity>
-    )
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
 }

@@ -73,7 +73,7 @@ class CsvImportExportRepository @Inject constructor(
             val existingByUpiRef = tx.upiRefNo?.let { transactionDao.getByUpiRefNo(it).first() }
             val existingByType = if (existingByUpiRef == null && tx.upiRefNo == null) {
                 // Fallback: check by amount + date + description
-                val txList = transactionDao.getByDateRange(tx.timestamp, tx.timestamp)
+                val txList = transactionDao.getByDateRange(tx.timestamp, tx.timestamp).first()
                 txList.find {
                     it.amountPaise == kotlin.math.abs(tx.amountPaise) &&
                     it.merchantClean?.let { merchant ->

@@ -45,13 +45,21 @@ class CategoryRepository @Inject constructor(
     suspend fun getCategoriesByIds(ids: List<Long>): List<Category> =
         categoryDao.getByIds(ids).map { entityToDomain(it) }
 
-    suspend fun getAllWithChildren(): List<Category.CategoryWithChildren> =
-        categoryDao.getAllWithChildren().map { cwc ->
-            Category.CategoryWithChildren(
-                category = entityToDomain(cwc.category),
-                children = cwc.children.map { entityToDomain(it) }
-            )
-        }
+    suspend fun getAllWithChildren(): List<Category.CategoryWithChildren> {
+        val all = categoryDao.getAllOnce().map { entityToDomain(it) }
+        val childrenByParent = all
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
+        return all
+            .filter { it.parentId == null }
+            .sortedBy { it.sortOrder }
+            .map { parent ->
+                Category.CategoryWithChildren(
+                    category = parent,
+                    children = childrenByParent[parent.id].orEmpty().sortedBy { it.sortOrder }
+                )
+            }
+    }
 
     private fun entityToDomain(entity: CategoryEntity): Category =
         Category(

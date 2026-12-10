@@ -1,6 +1,7 @@
 package com.user.ledgerly.domain.usecase
 
-import com.user.ledgerly.data.repository.TransactionRepositoryImpl
+import com.user.ledgerly.domain.enums.TransactionFilter
+import com.user.ledgerly.domain.enums.TransactionRepository
 import com.user.ledgerly.domain.model.CategoryTotal
 import com.user.ledgerly.domain.model.MonthSummary
 import com.user.ledgerly.domain.model.PercentChange
@@ -8,7 +9,6 @@ import com.user.ledgerly.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -18,262 +18,239 @@ import javax.inject.Singleton
 
 /**
  * Provides comprehensive analytics data computed from transactions.
- * All calculations happen in the domain/data layer - never in the UI.
+ * All calculations happen in the domain layer - never in the UI.
  */
 @Singleton
 class GetAnalyticsSummary @Inject constructor(
-    private val transactionRepository: TransactionRepositoryImpl
+    private val transactionRepository: TransactionRepository
 ) {
 
-    /**
-     * Get summary for "today" based on IST timezone.
-     * Returns expense, income, net, and counts for today.
-     */
+    /** Summary for today in IST. */
     operator fun invoke(): Flow<TodaySummary> = flow {
         val (start, end) = getTodayBoundaries()
-        val expense = transactionRepository.getTotalExpenseInRange(start, end)
-        val income = transactionRepository.getTotalIncomeInRange(start, end)
-        val expenseCount = transactionRepository.getTransactionCountInRange(start, end, true)
-        val incomeCount = transactionRepository.getTransactionCountInRange(start, end, false)
+        val expenses = transactionRepository
+            .observeAll(TransactionFilter(startDate = start, endDate = end, isExpense = true, limit = LIMIT))
+            .first()
+        val income = transactionRepository
+            .observeAll(TransactionFilter(startDate = start, endDate = end, isExpense = false, limit = LIMIT))
+            .first()
 
-        emit(TodaySummary(
-            expensePaise = expense,
-            incomePaise = income,
-            netPaise = income - expense,
-            expenseCount = expenseCount,
-            incomeCount = incomeCount
-        ))
+        emit(
+            TodaySummary(
+                expensePaise = expenses.sumOf { it.amountPaise },
+                incomePaise = income.sumOf { it.amountPaise },
+                netPaise = income.sumOf { it.amountPaise } - expenses.sumOf { it.amountPaise },
+                expenseCount = expenses.size,
+                incomeCount = income.size
+            )
+        )
     }
 
-    /**
-     * Get month-to-date totals (from 1st of current month to now).
-     */
+    /** Month-to-date totals. */
     fun invokeMonthToDate(): Flow<MonthToDateSummary> = flow {
         val (start, end) = getMonthToDateBoundaries()
         val expense = transactionRepository.getTotalExpenseInRange(start, end)
         val income = transactionRepository.getTotalIncomeInRange(start, end)
-
-        emit(MonthToDateSummary(
-            expensePaise = expense,
-            incomePaise = income,
-            netPaise = income - expense
-        ))
+        emit(
+            MonthToDateSummary(
+                expensePaise = expense,
+                incomePaise = income,
+                netPaise = income - expense
+            )
+        )
     }
 
-    /**
-     * Get last 6 months of expense totals.
-     */
+    /** Last 6 months of expense totals. */
     fun invokeSixMonthTotals(): Flow<SixMonthTotals> = flow {
-        val summaries = transactionRepository.getMonthlySummaries(6)
-        emit(SixMonthTotals(summaries))
+        emit(SixMonthTotals(transactionRepository.getMonthlySummaries(6)))
     }
 
-    /**
-     * Get category totals for donut chart - current month.
-     */
+    /** Category totals for the current month. */
     fun invokeCategoryTotals(): Flow<List<CategoryTotal>> = flow {
         val (start, end) = getMonthToDateBoundaries()
-        val totals = transactionRepository.getCategoryExpenseSummary(start, end, isExpense = true)
-        emit(totals)
+        emit(transactionRepository.getCategoryTotals(start, end, true))
     }
 
-    /**
-     * Get budget remaining for current month.
-     */
+    /** Budget remaining for the current month. */
     fun invokeBudgetRemaining(): Flow<BudgetSummary> = flow {
         val (start, end) = getMonthToDateBoundaries()
         val expense = transactionRepository.getTotalExpenseInRange(start, end)
-        val budget = transactionRepository.getCurrentMonthBudget()
-
-        emit(BudgetSummary(
-            budgetPaise = budget.limitPaise,
-            spentPaise = expense,
-            remainingPaise = budget.limitPaise - expense,
-            isOverBudget = expense > budget.limitPaise,
-            percentageUsed = if (budget.limitPaise > 0) {
-                (expense.toFloat() / budget.limitPaise.toFloat()) * 100f
-            } else 0f
-        ))
+        emit(
+            BudgetSummary(
+                budgetPaise = DEFAULT_MONTHLY_BUDGET_PAISE,
+                spentPaise = expense,
+                remainingPaise = DEFAULT_MONTHLY_BUDGET_PAISE - expense,
+                isOverBudget = expense > DEFAULT_MONTHLY_BUDGET_PAISE,
+                percentageUsed = if (DEFAULT_MONTHLY_BUDGET_PAISE > 0) {
+                    (expense.toFloat() / DEFAULT_MONTHLY_BUDGET_PAISE.toFloat()) * 100f
+                } else {
+                    0f
+                }
+            )
+        )
     }
 
-    /**
-     * Get change vs previous month (expense only).
-     */
+    /** Change vs the previous month (expense only). */
     fun invokeChangeVsPreviousMonth(): Flow<PercentChange> = flow {
-        val currentMonth = getCurrentMonthKey()
-        val previousMonth = getPreviousMonthKey()
-
-        val currentExpense = getCurrentMonthExpense(currentMonth)
-        val previousExpense = getCurrentMonthExpense(previousMonth)
-        val percentage = if (previousExpense > 0) {
-            ((currentExpense - previousExpense).toFloat() / previousExpense.toFloat()) * 100f
+        val current = getCurrentMonthExpense(getCurrentMonthKey())
+        val previous = getCurrentMonthExpense(getPreviousMonthKey())
+        val percentage = if (previous > 0L) {
+            ((current - previous).toFloat() / previous.toFloat()) * 100f
         } else {
-            if (currentExpense > 0) 100f else 0f
+            if (current > 0L) 100f else 0f
         }
-
-        emit(PercentChange(
-            currentValue = currentExpense,
-            previousValue = previousExpense,
-            percentage = percentage
-        ))
+        emit(PercentChange(currentValue = current, previousValue = previous, percentage = percentage))
     }
 
-    /**
-     * Get top merchants by spending.
-     */
+    /** Top merchants by spending in the last 30 days. */
     fun invokeTopMerchants(limit: Int = 10): Flow<List<TopMerchant>> = flow {
         val (start, end) = getLast30DaysBoundaries()
-        val merchantTotals = transactionRepository.getMerchantTotals(
-            startTime = start,
-            endTime = end,
-            isExpense = true,
-            limit = limit
+        val totals = transactionRepository.getMerchantTotals(start, end, true, limit)
+        emit(
+            totals.map {
+                TopMerchant(
+                    merchantName = it.merchantName,
+                    totalPaise = it.totalPaise,
+                    transactionCount = it.transactionCount,
+                    categoryName = it.categoryName
+                )
+            }
         )
-
-        emit(merchantTotals.map {
-            TopMerchant(
-                merchantName = it.merchant,
-                totalPaise = it.total,
-                transactionCount = it.count,
-                categoryName = it.categoryName
-            )
-        })
     }
 
-    /**
-     * Get totals by payment app.
-     */
+    /** Totals by payment app in the last 30 days. */
     fun invokePaymentAppTotals(): Flow<List<PaymentAppTotal>> = flow {
         val (start, end) = getLast30DaysBoundaries()
-        val totals = transactionRepository.getByDateRange(start, end).first()
-            .filter { it.isExpense }
+        val totals = transactionRepository
+            .observeAll(TransactionFilter(startDate = start, endDate = end, isExpense = true, limit = LIMIT))
+            .first()
             .groupBy { it.paymentApp ?: "Unknown" }
-            .map { (app, txs) ->
+            .map { (app, transactions) ->
                 PaymentAppTotal(
                     paymentApp = app,
-                    totalPaise = txs.sumOf { it.amountPaise },
-                    transactionCount = txs.size
+                    totalPaise = transactions.sumOf { it.amountPaise },
+                    transactionCount = transactions.size
                 )
             }
             .sortedByDescending { it.totalPaise }
-
         emit(totals)
     }
 
-    /**
-     * Get weekly breakdown for current month.
-     */
+    /** Week-by-week breakdown for the current month. */
     fun invokeWeeklyBreakdown(): Flow<WeeklyBreakdown> = flow {
         val (start, end) = getMonthToDateBoundaries()
-        val transactions = transactionRepository.getByDateRange(start, end).first()
-            .filter { it.isExpense }
+        val transactions = transactionRepository
+            .observeAll(TransactionFilter(startDate = start, endDate = end, isExpense = true, limit = LIMIT))
+            .first()
 
-        val cal = java.util.Calendar.getInstance()
-        cal.timeInMillis = start
+        val calendar = java.util.Calendar.getInstance()
+        calendar.timeInMillis = start
 
-        val week1End = getWeekEnd(cal, 1)
-        val week2End = getWeekEnd(cal, 2)
-        val week3End = getWeekEnd(cal, 3)
+        val week1End = getWeekEnd(calendar, 1)
+        val week2End = getWeekEnd(calendar, 2)
+        val week3End = getWeekEnd(calendar, 3)
 
-        val weekendExpense = transactions.sumOf { tx ->
-            val txCal = java.util.Calendar.getInstance()
-            txCal.timeInMillis = tx.timestamp
-            val dayOfWeek = txCal.get(java.util.Calendar.DAY_OF_WEEK)
-            if (dayOfWeek == java.util.Calendar.SATURDAY || dayOfWeek == java.util.Calendar.SUNDAY) {
-                tx.amountPaise
-            } else 0
+        fun isWeekend(timestamp: Long): Boolean {
+            val txCalendar = java.util.Calendar.getInstance()
+            txCalendar.timeInMillis = timestamp
+            val day = txCalendar.get(java.util.Calendar.DAY_OF_WEEK)
+            return day == java.util.Calendar.SATURDAY || day == java.util.Calendar.SUNDAY
         }
 
-        val week1Expense = transactions.filter { it.timestamp <= week1End }.sumOf { it.amountPaise }
-        val week2Expense = transactions.filter { it.timestamp > week1End && it.timestamp <= week2End }.sumOf { it.amountPaise }
-        val week3Expense = transactions.filter { it.timestamp > week2End && it.timestamp <= week3End }.sumOf { it.amountPaise }
-        val week4Expense = transactions.filter { it.timestamp > week3End }.sumOf { it.amountPaise }
-        val weekdayExpense = transactions.sumOf { tx ->
-            val txCal = java.util.Calendar.getInstance()
-            txCal.timeInMillis = tx.timestamp
-            val dayOfWeek = txCal.get(java.util.Calendar.DAY_OF_WEEK)
-            if (dayOfWeek != java.util.Calendar.SATURDAY && dayOfWeek != java.util.Calendar.SUNDAY) {
-                tx.amountPaise
-            } else 0
-        }
+        val weekendExpense = transactions.filter { isWeekend(it.timestamp) }.sumOf { it.amountPaise }
+        val weekdayExpense = transactions.filter { !isWeekend(it.timestamp) }.sumOf { it.amountPaise }
 
-        emit(WeeklyBreakdown(
-            week1Expense = week1Expense,
-            week2Expense = week2Expense,
-            week3Expense = week3Expense,
-            week4Expense = week4Expense,
-            weekendExpense = weekendExpense,
-            weekdayExpense = weekdayExpense
-        ))
+        emit(
+            WeeklyBreakdown(
+                week1Expense = transactions.filter { it.timestamp <= week1End }.sumOf { it.amountPaise },
+                week2Expense = transactions
+                    .filter { it.timestamp > week1End && it.timestamp <= week2End }
+                    .sumOf { it.amountPaise },
+                week3Expense = transactions
+                    .filter { it.timestamp > week2End && it.timestamp <= week3End }
+                    .sumOf { it.amountPaise },
+                week4Expense = transactions.filter { it.timestamp > week3End }.sumOf { it.amountPaise },
+                weekendExpense = weekendExpense,
+                weekdayExpense = weekdayExpense
+            )
+        )
     }
 
-    private fun getCurrentMonthKey(): String {
-        val now = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
-        return now.format(DateTimeFormatter.ofPattern("yyyy-MM", Locale.getDefault()))
-    }
+    private fun getCurrentMonthKey(): String =
+        ZonedDateTime.now(IST).format(DateTimeFormatter.ofPattern("yyyy-MM", Locale.getDefault()))
 
-    private fun getPreviousMonthKey(): String {
-        val now = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
-        val prevMonth = now.minusMonths(1)
-        return prevMonth.format(DateTimeFormatter.ofPattern("yyyy-MM", Locale.getDefault()))
-    }
+    private fun getPreviousMonthKey(): String =
+        ZonedDateTime.now(IST)
+            .minusMonths(1)
+            .format(DateTimeFormatter.ofPattern("yyyy-MM", Locale.getDefault()))
 
     private suspend fun getCurrentMonthExpense(monthKey: String): Long {
-        val transactions = transactionRepository.getByDateRange(
-            getMonthStart(monthKey),
-            getMonthEnd(monthKey)
-        ).first()
-        return transactions.filter { it.isExpense }.sumOf { it.amountPaise }
+        return transactionRepository
+            .observeAll(
+                TransactionFilter(
+                    startDate = getMonthStart(monthKey),
+                    endDate = getMonthEnd(monthKey),
+                    isExpense = true,
+                    limit = LIMIT
+                )
+            )
+            .first()
+            .sumOf { it.amountPaise }
     }
 
-    private fun getMonthStart(monthKey: String): Long {
-        val date = ZonedDateTime.parse("$monthKey-01T00:00:00",
-            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-                .withZone(ZoneId.of("Asia/Kolkata")))
-        return date.toInstant().toEpochMilli()
-    }
+    private fun getMonthStart(monthKey: String): Long =
+        java.time.YearMonth.parse(monthKey)
+            .atDay(1)
+            .atStartOfDay(IST)
+            .toInstant()
+            .toEpochMilli()
 
-    private fun getMonthEnd(monthKey: String): Long {
-        val date = ZonedDateTime.parse("$monthKey-01T00:00:00",
-            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-                .withZone(ZoneId.of("Asia/Kolkata")))
-            .plusMonths(1).minusSeconds(1)
-        return date.toInstant().toEpochMilli()
-    }
+    private fun getMonthEnd(monthKey: String): Long =
+        java.time.YearMonth.parse(monthKey)
+            .atEndOfMonth()
+            .atTime(23, 59, 59)
+            .atZone(IST)
+            .toInstant()
+            .toEpochMilli()
 
     private fun getTodayBoundaries(): Pair<Long, Long> {
-        val now = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
-        val start = now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withMillis(0)
-            .toInstant().toEpochMilli()
-        // Note: For true "today", we need day boundaries
-        val todayStart = now.toLocalDate().atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
-        val todayEnd = now.toLocalDate().atTime(23, 59, 59).plusSeconds(1).toInstant().toEpochMilli()
-        return Pair(todayStart, todayEnd)
+        val today = ZonedDateTime.now(IST).toLocalDate()
+        val start = today.atStartOfDay(IST).toInstant().toEpochMilli()
+        val end = today.atTime(23, 59, 59).atZone(IST).toInstant().toEpochMilli()
+        return Pair(start, end)
     }
 
     private fun getMonthToDateBoundaries(): Pair<Long, Long> {
-        val now = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
-        val start = now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0).withMillis(0)
-            .toInstant().toEpochMilli()
-        val end = now.toInstant().toEpochMilli()
-        return Pair(start, end)
+        val now = ZonedDateTime.now(IST)
+        val start = now.withDayOfMonth(1)
+            .withHour(0)
+            .withMinute(0)
+            .withSecond(0)
+            .withNano(0)
+            .toInstant()
+            .toEpochMilli()
+        return Pair(start, now.toInstant().toEpochMilli())
     }
 
     private fun getLast30DaysBoundaries(): Pair<Long, Long> {
-        val now = ZonedDateTime.now(ZoneId.of("Asia/Kolkata"))
-        val end = now.toInstant().toEpochMilli()
-        val start = end - (30 * 24 * 60 * 60 * 1000)
-        return Pair(start, end)
+        val end = ZonedDateTime.now(IST).toInstant().toEpochMilli()
+        return Pair(end - 30L * 24L * 60L * 60L * 1000L, end)
     }
 
     private fun getWeekEnd(calendar: java.util.Calendar, weekNumber: Int): Long {
-        val cal = (calendar.clone() as java.util.Calendar)
-        cal.add(java.util.Calendar.DAY_OF_MONTH, weekNumber * 7)
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 23)
-        cal.set(java.util.Calendar.MINUTE, 59)
-        cal.set(java.util.Calendar.SECOND, 59)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
+        val weekCalendar = calendar.clone() as java.util.Calendar
+        weekCalendar.add(java.util.Calendar.DAY_OF_MONTH, weekNumber * 7)
+        weekCalendar.set(java.util.Calendar.HOUR_OF_DAY, 23)
+        weekCalendar.set(java.util.Calendar.MINUTE, 59)
+        weekCalendar.set(java.util.Calendar.SECOND, 59)
+        weekCalendar.set(java.util.Calendar.MILLISECOND, 0)
+        return weekCalendar.timeInMillis
+    }
+
+    private companion object {
+        val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+        const val LIMIT = 5_000
+        const val DEFAULT_MONTHLY_BUDGET_PAISE = 3_000_000L
     }
 }
 

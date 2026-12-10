@@ -5,6 +5,7 @@ import com.user.ledgerly.data.entity.CategoryEntity
 import com.user.ledgerly.domain.enums.CategoryRepository
 import com.user.ledgerly.domain.model.Category
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -50,17 +51,23 @@ class CategoryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun delete(id: Long): Int {
-        return categoryDao.delete(id)
+        return categoryDao.deleteById(id)
     }
 
     override suspend fun getAllWithChildren(): List<Category.CategoryWithChildren> {
-        val cwcs = categoryDao.getAllWithChildren()
-        return cwcs.map { cwc ->
-            Category.CategoryWithChildren(
-                category = cwc.category.toDomain(),
-                children = cwc.children.map { it.toDomain() }
-            )
-        }
+        val all = categoryDao.getAllOnce().map { it.toDomain() }
+        val childrenByParent = all
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
+        return all
+            .filter { it.parentId == null }
+            .sortedBy { it.sortOrder }
+            .map { parent ->
+                Category.CategoryWithChildren(
+                    category = parent,
+                    children = childrenByParent[parent.id].orEmpty().sortedBy { it.sortOrder }
+                )
+            }
     }
 
     override suspend fun initializeDefaults(): Unit {
@@ -70,16 +77,16 @@ class CategoryRepositoryImpl @Inject constructor(
 
     override suspend fun getDefaultCategories(): List<Category> {
         return listOf(
-            Category(id = 1, name = "Food & Dining", icon = "restaurant", color = 0xFFE91E63, isSystem = true, sortOrder = 1),
-            Category(id = 2, name = "Transport", icon = "directions_car", color = 0xFF2196F3, isSystem = true, sortOrder = 2),
-            Category(id = 3, name = "Shopping", icon = "shopping_bag", color = 0xFF9C27B0, isSystem = true, sortOrder = 3),
-            Category(id = 4, name = "Bills & Utilities", icon = "receipt", color = 0xFFFF9800, isSystem = true, sortOrder = 4),
-            Category(id = 5, name = "Entertainment", icon = "movie", color = 0xFF673AB7, isSystem = true, sortOrder = 5),
-            Category(id = 6, name = "Health & Fitness", icon = "local_hospital", color = 0xFFF44336, isSystem = true, sortOrder = 6),
-            Category(id = 7, name = "Education", icon = "school", color = 0xFF3F51B5, isSystem = true, sortOrder = 7),
-            Category(id = 8, name = "Groceries", icon = "shopping_cart", color = 0xFF4CAF50, isSystem = true, sortOrder = 8),
-            Category(id = 9, name = "Rent", icon = "home", color = 0xFF795548, isSystem = true, sortOrder = 9),
-            Category(id = 10, name = "Other", icon = "more_horiz", color = 0xFF9E9E9E, isSystem = true, sortOrder = 10),
+            Category(id = 1, name = "Food & Dining", icon = "restaurant", color = 0xFFE91E63.toInt(), isSystem = true, sortOrder = 1),
+            Category(id = 2, name = "Transport", icon = "directions_car", color = 0xFF2196F3.toInt(), isSystem = true, sortOrder = 2),
+            Category(id = 3, name = "Shopping", icon = "shopping_bag", color = 0xFF9C27B0.toInt(), isSystem = true, sortOrder = 3),
+            Category(id = 4, name = "Bills & Utilities", icon = "receipt", color = 0xFFFF9800.toInt(), isSystem = true, sortOrder = 4),
+            Category(id = 5, name = "Entertainment", icon = "movie", color = 0xFF673AB7.toInt(), isSystem = true, sortOrder = 5),
+            Category(id = 6, name = "Health & Fitness", icon = "local_hospital", color = 0xFFF44336.toInt(), isSystem = true, sortOrder = 6),
+            Category(id = 7, name = "Education", icon = "school", color = 0xFF3F51B5.toInt(), isSystem = true, sortOrder = 7),
+            Category(id = 8, name = "Groceries", icon = "shopping_cart", color = 0xFF4CAF50.toInt(), isSystem = true, sortOrder = 8),
+            Category(id = 9, name = "Rent", icon = "home", color = 0xFF795548.toInt(), isSystem = true, sortOrder = 9),
+            Category(id = 10, name = "Other", icon = "more_horiz", color = 0xFF9E9E9E.toInt(), isSystem = true, sortOrder = 10),
         )
     }
 }

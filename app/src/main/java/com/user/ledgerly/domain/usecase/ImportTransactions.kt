@@ -23,7 +23,7 @@ class ImportTransactions @Inject constructor(
         val errors: List<String>
     )
 
-    operator fun invoke(
+    suspend operator fun invoke(
         file: File,
         categories: List<Category>,
         accounts: List<com.user.ledgerly.domain.model.Account>
@@ -35,6 +35,7 @@ class ImportTransactions @Inject constructor(
 
             var success = 0
             var skipped = 0
+            var errorCount = 0
             val errors = mutableListOf<String>()
 
             for (transaction in results) {
@@ -52,7 +53,7 @@ class ImportTransactions @Inject constructor(
                 }
             }
 
-            ImportResult(success, skipped, results.size - success - skipped, errors)
+            ImportResult(success, skipped, errorCount, errors)
         } catch (e: Exception) {
             ImportResult(0, 0, 0, listOf(e.message ?: "Import failed"))
         }

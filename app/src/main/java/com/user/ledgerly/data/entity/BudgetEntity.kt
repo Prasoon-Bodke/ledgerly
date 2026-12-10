@@ -8,7 +8,7 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "budgets",
     indices = [
-        Index(value = ["categoryId", "month"], unique = true)
+        Index(value = ["category_id", "month"], unique = true)
     ]
 )
 data class BudgetEntity(

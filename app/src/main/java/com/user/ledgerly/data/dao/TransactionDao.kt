@@ -1,7 +1,9 @@
 package com.user.ledgerly.data.dao
 
 import androidx.room.Dao
+import androidx.room.ColumnInfo
 import androidx.room.Delete
+import androidx.room.Ignore
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -85,11 +87,9 @@ interface TransactionDao {
     )
 
     data class CategorySummary(
+        @ColumnInfo(name = "category_id")
         val categoryId: Long,
-        val total: Long,
-        val merchant: String? = null,
-        val count: Int = 0,
-        val lastTx: Long = 0
+        val total: Long
     )
 
     data class MerchantTotal(

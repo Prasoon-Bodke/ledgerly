@@ -1,7 +1,9 @@
 package com.user.ledgerly.data.fake
 
+import com.user.ledgerly.domain.enums.SortBy
 import com.user.ledgerly.domain.enums.TransactionFilter
 import com.user.ledgerly.domain.enums.TransactionRepository
+import kotlinx.coroutines.delay
 import com.user.ledgerly.domain.model.CategoryTotal
 import com.user.ledgerly.domain.model.MerchantTotal
 import com.user.ledgerly.domain.model.MonthSummary
@@ -30,14 +32,9 @@ class FakeTransactionRepository @Inject constructor() : TransactionRepository {
         initializeSampleData()
     }
 
-    private val transactionsFlow = _transactions
-        .map { it.values.toList() }
+    private val transactionsFlow: Flow<List<Transaction>> = _transactions
+        .map { transactions -> transactions.values.toList() }
         .distinctUntilChanged()
-        .shareIn(
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate),
-            SharingStarted.WhileSubscribed(),
-            emptyList()
-        )
 
     override suspend fun getById(id: Long): Transaction? {
         delay(10)
@@ -211,17 +208,24 @@ class FakeTransactionRepository @Inject constructor() : TransactionRepository {
     }
 
     private fun applyFilter(list: List<Transaction>, filter: TransactionFilter): List<Transaction> {
+        val start = filter.startDate
+        val end = filter.endDate
+        val search = filter.searchQuery
+        val minAmount = filter.minAmountPaise
+        val maxAmount = filter.maxAmountPaise
+        val source = filter.source
+        val isExpense = filter.isExpense
         return list.filter { tx ->
-            (filter.startDate == null || tx.timestamp >= filter.startDate!!) &&
-            (filter.endDate == null || tx.timestamp <= filter.endDate!!) &&
+            (start == null || tx.timestamp >= start) &&
+            (end == null || tx.timestamp <= end) &&
             (filter.categoryIds.isEmpty() || tx.categoryId?.let { it in filter.categoryIds } == true) &&
-            (filter.accountIds.isEmpty() || tx.accountLast4?.let { it in filter.accountIds } == true) &&
+            (filter.accountIds.isEmpty() || filter.accountIds.any { it.toString() == tx.accountLast4 }) &&
             (filter.paymentAppIds.isEmpty() || tx.paymentApp?.let { it in filter.paymentAppIds } == true) &&
-            (filter.isExpense == null || tx.derivedIsExpense == filter.isExpense) &&
-            (filter.searchQuery?.isBlank() == true || matchesSearch(tx, filter.searchQuery!!)) &&
-            (filter.minAmountPaise == null || tx.amountPaise >= filter.minAmountPaise!!) &&
-            (filter.maxAmountPaise == null || tx.amountPaise <= filter.maxAmountPaise!!) &&
-            (filter.source?.isBlank() == true || tx.source == filter.source)
+            (isExpense == null || tx.derivedIsExpense == isExpense) &&
+            (search.isNullOrBlank() || matchesSearch(tx, search)) &&
+            (minAmount == null || tx.amountPaise >= minAmount) &&
+            (maxAmount == null || tx.amountPaise <= maxAmount) &&
+            (source.isNullOrBlank() || tx.source == source)
         }.sortedWith(sortComparator(filter.sortBy))
             .drop(filter.offset)
             .take(filter.limit)
@@ -230,28 +234,28 @@ class FakeTransactionRepository @Inject constructor() : TransactionRepository {
     private fun matchesSearch(tx: Transaction, query: String): Boolean {
         val lowerQuery = query.lowercase()
         return tx.displayName.lowercase().contains(lowerQuery) ||
-               tx.merchantRaw?.lowercase().contains(lowerQuery) == true ||
-               tx.merchantClean?.lowercase().contains(lowerQuery) == true ||
-               tx.note?.lowercase().contains(lowerQuery) == true ||
-               tx.upiRefNo?.lowercase().contains(lowerQuery) == true ||
+               tx.merchantRaw?.lowercase()?.contains(lowerQuery) == true ||
+               tx.merchantClean?.lowercase()?.contains(lowerQuery) == true ||
+               tx.note?.lowercase()?.contains(lowerQuery) == true ||
+               tx.upiRefNo?.lowercase()?.contains(lowerQuery) == true ||
                tx.upiRef.lowercase().contains(lowerQuery) ||
-               tx.accountLast4?.lowercase().contains(lowerQuery) == true ||
-               tx.paymentApp?.lowercase().contains(lowerQuery) == true ||
-               tx.senderName?.lowercase().contains(lowerQuery) == true ||
-               tx.receiverName?.lowercase().contains(lowerQuery) == true ||
-               tx.senderVpa?.lowercase().contains(lowerQuery) == true ||
-               tx.receiverVpa?.lowercase().contains(lowerQuery) == true ||
-               tx.bankName?.lowercase().contains(lowerQuery) == true
+               tx.accountLast4?.lowercase()?.contains(lowerQuery) == true ||
+               tx.paymentApp?.lowercase()?.contains(lowerQuery) == true ||
+               tx.senderName?.lowercase()?.contains(lowerQuery) == true ||
+               tx.receiverName?.lowercase()?.contains(lowerQuery) == true ||
+               tx.senderVpa?.lowercase()?.contains(lowerQuery) == true ||
+               tx.receiverVpa?.lowercase()?.contains(lowerQuery) == true ||
+               tx.bankName?.lowercase()?.contains(lowerQuery) == true
     }
 
-    private fun sortComparator(sortBy: TransactionFilter.SortBy): kotlin.Comparator<Transaction> {
+    private fun sortComparator(sortBy: SortBy): kotlin.Comparator<Transaction> {
         return when (sortBy) {
-            TransactionFilter.SortBy.DATE_ASC -> kotlin.Comparator { a, b -> a.timestamp.compareTo(b.timestamp) }
-            TransactionFilter.SortBy.DATE_DESC -> kotlin.Comparator { a, b -> b.timestamp.compareTo(a.timestamp) }
-            TransactionFilter.SortBy.AMOUNT_ASC -> kotlin.Comparator { a, b -> a.amountPaise.compareTo(b.amountPaise) }
-            TransactionFilter.SortBy.AMOUNT_DESC -> kotlin.Comparator { a, b -> b.amountPaise.compareTo(a.amountPaise) }
-            TransactionFilter.SortBy.NAME_ASC -> kotlin.Comparator { a, b -> a.displayName.compareTo(b.displayName) }
-            TransactionFilter.SortBy.NAME_DESC -> kotlin.Comparator { a, b -> b.displayName.compareTo(a.displayName) }
+            SortBy.DATE_ASC -> kotlin.Comparator { a, b -> a.timestamp.compareTo(b.timestamp) }
+            SortBy.DATE_DESC -> kotlin.Comparator { a, b -> b.timestamp.compareTo(a.timestamp) }
+            SortBy.AMOUNT_ASC -> kotlin.Comparator { a, b -> a.amountPaise.compareTo(b.amountPaise) }
+            SortBy.AMOUNT_DESC -> kotlin.Comparator { a, b -> b.amountPaise.compareTo(a.amountPaise) }
+            SortBy.NAME_ASC -> kotlin.Comparator { a, b -> a.displayName.compareTo(b.displayName) }
+            SortBy.NAME_DESC -> kotlin.Comparator { a, b -> b.displayName.compareTo(a.displayName) }
         }
     }
 
@@ -694,17 +698,17 @@ class FakeTransactionRepository @Inject constructor() : TransactionRepository {
 
     private fun getCategoryColor(id: Long): Int {
         return when (id) {
-            1L -> 0xFFE91E63
-            2L -> 0xFF2196F3
-            3L -> 0xFF9C27B0
-            4L -> 0xFFFF9800
-            5L -> 0xFF673AB7
-            6L -> 0xFFF44336
-            7L -> 0xFF3F51B5
-            8L -> 0xFF4CAF50
-            9L -> 0xFF795548
-            10L -> 0xFF9E9E9E
-            else -> 0xFF607D8B
+            1L -> 0xFFE91E63.toInt()
+            2L -> 0xFF2196F3.toInt()
+            3L -> 0xFF9C27B0.toInt()
+            4L -> 0xFFFF9800.toInt()
+            5L -> 0xFF673AB7.toInt()
+            6L -> 0xFFF44336.toInt()
+            7L -> 0xFF3F51B5.toInt()
+            8L -> 0xFF4CAF50.toInt()
+            9L -> 0xFF795548.toInt()
+            10L -> 0xFF9E9E9E.toInt()
+            else -> 0xFF607D8B.toInt()
         }
     }
 }

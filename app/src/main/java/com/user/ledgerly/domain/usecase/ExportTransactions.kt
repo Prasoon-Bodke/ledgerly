@@ -3,8 +3,7 @@ package com.user.ledgerly.domain.usecase
 import com.user.ledgerly.domain.enums.TransactionFilter
 import com.user.ledgerly.domain.enums.TransactionRepository
 import com.user.ledgerly.domain.model.Transaction
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -15,7 +14,7 @@ class ExportTransactions @Inject constructor(
     private val transactionRepository: TransactionRepository
 ) {
     // CSV Format: Date,Amount,Type,Category,Account,Notes,UPI Ref,Source
-    operator fun invoke(
+    suspend operator fun invoke(
         filter: TransactionFilter = TransactionFilter(),
         file: File
     ): ExportResult {
@@ -29,7 +28,7 @@ class ExportTransactions @Inject constructor(
         }
     }
 
-    fun invoke(
+    suspend fun invoke(
         startDate: Long,
         endDate: Long,
         file: File
@@ -50,7 +49,7 @@ class ExportTransactions @Inject constructor(
             val type = if (tx.isExpense) "Expense" else "Income"
             val category = "" // Would need category lookup
             val account = "" // Would need account lookup
-            val notes = tx.notes?.replace("\n", " ").replace(",", ";") ?: ""
+            val notes = tx.notes?.replace("\n", " ")?.replace(",", ";") ?: ""
             val upiRef = tx.upiRef
             val source = tx.source
             "$date,$amount,$type,$category,$account,$notes,$upiRef,$source"

@@ -2,19 +2,15 @@ package com.user.ledgerly.domain.usecase
 
 import android.net.Uri
 import com.user.ledgerly.data.repository.CsvImportExportRepository
-import com.user.ledgerly.domain.enums.TransactionRepository
 import com.user.ledgerly.domain.model.Category
-import com.user.ledgerly.domain.model.Transaction
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 /**
  * Use case for previewing and importing transactions from CSV files.
- * Handles deduplication by UPI reference number or by amount + date + description.
+ * Duplicate detection runs in [CsvImportExportRepository].
  */
 class CsvImportUseCase @Inject constructor(
     private val repository: CsvImportExportRepository,
-    private val transactionRepository: TransactionRepository,
     private val categorizer: com.user.ledgerly.categorizer.TransactionCategorizer
 ) {
 
@@ -56,65 +52,21 @@ class CsvImportUseCase @Inject constructor(
         categories: List<Category> = emptyList(),
         source: String = "CSV"
     ): ImportResult {
-        var inserted = 0
-        var skipped = 0
-        var duplicates = 0
-
-        val entities = repository.commitImport(uri, toRepositoryMapping(mapping), source)
-
-        for (entity in entities) {
-            val tx = Transaction(
-                id = entity.id,
-                upiRef = entity.upiRefNo ?: "",
-                upiRefNo = entity.upiRefNo,
-                amountPaise = entity.amountPaise,
-                type = entity.type,
-                timestamp = entity.timestamp,
-                merchantClean = entity.merchantClean,
-                merchantRaw = entity.merchantRaw,
-                source = entity.source,
-                categoryId = categorizer.categorize(
-                    Transaction(
-                        id = entity.id,
-                        upiRef = entity.upiRefNo ?: "",
-                        amountPaise = entity.amountPaise,
-                        type = entity.type,
-                        timestamp = entity.timestamp,
-                        merchantClean = entity.merchantClean,
-                        source = entity.source,
-                        isExpense = entity.type.name == "DEBIT"
-                    ),
-                    categories
-                ),
-                createdAt = entity.createdAt,
-                updatedAt = entity.updatedAt
-            )
-
-            val existingByUpiRef = entity.upiRefNo?.let { ref ->
-                transactionRepository.getByUpiRef(ref)
-            }
-
-            if (existingByUpiRef != null) {
-                duplicates++
-                skipped++
-            } else {
-                try {
-                    transactionRepository.insert(tx)
-                    inserted++
-                } catch (e: Exception) {
-                    skipped++
-                }
-            }
-        }
-
-        return ImportResult(inserted, skipped, duplicates)
+        val stats = repository.commitImport(uri, toRepositoryMapping(mapping), source)
+        return ImportResult(
+            insertedCount = stats.insertedCount,
+            skippedCount = stats.skippedCount,
+            duplicateCount = stats.duplicateCount
+        )
     }
 
-    private fun toRepositoryMapping(mapping: CsvColumnMapping) = CsvImportExportRepository.CsvColumnMapping(
-        dateIndex = mapping.dateIndex,
-        descriptionIndex = mapping.descriptionIndex,
-        debitIndex = mapping.debitIndex,
-        creditIndex = mapping.creditIndex,
-        balanceIndex = mapping.balanceIndex
-    )
+    private fun toRepositoryMapping(mapping: CsvColumnMapping) =
+        CsvImportExportRepository.CsvColumnMapping(
+            dateIndex = mapping.dateIndex,
+            descriptionIndex = mapping.descriptionIndex,
+            debitIndex = mapping.debitIndex,
+            creditIndex = mapping.creditIndex,
+            typeIndex = mapping.typeIndex,
+            balanceIndex = mapping.balanceIndex
+        )
 }

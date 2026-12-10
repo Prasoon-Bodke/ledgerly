@@ -15,7 +15,7 @@ class DeleteTransaction @Inject constructor(
     private val _deletedTransaction = MutableStateFlow<Transaction?>(null)
     val deletedTransaction = _deletedTransaction.asStateFlow()
 
-    operator fun invoke(id: Long): Result<Unit> {
+    suspend operator fun invoke(id: Long): Result<Unit> {
         val transaction = transactionRepository.getById(id)
         return if (transaction != null) {
             _deletedTransaction.value = transaction
@@ -26,7 +26,7 @@ class DeleteTransaction @Inject constructor(
         }
     }
 
-    fun invoke(ids: List<Long>): Result<List<Long>> {
+    suspend fun invoke(ids: List<Long>): Result<List<Long>> {
         val deleted = mutableListOf<Long>()
         val errors = mutableListOf<String>()
         for (id in ids) {
@@ -48,7 +48,7 @@ class DeleteTransaction @Inject constructor(
         return if (errors.isEmpty()) Result.Success(deleted) else Result.Failure(errors.joinToString("; "))
     }
 
-    fun undo(): Result<Transaction> {
+    suspend fun undo(): Result<Transaction> {
         val transaction = _deletedTransaction.value
         return if (transaction != null) {
             // Restore with exact same ID, timestamp, category, and all fields

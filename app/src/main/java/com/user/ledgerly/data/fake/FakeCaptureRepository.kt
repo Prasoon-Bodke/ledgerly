@@ -3,12 +3,10 @@ package com.user.ledgerly.data.fake
 import com.user.ledgerly.domain.enums.CaptureRepository
 import com.user.ledgerly.domain.enums.InboxScanResult
 import com.user.ledgerly.domain.enums.PermissionStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.shareIn
-import kotlinx.coroutines.flow.SharingStarted
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -24,37 +22,14 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
     private val _lastInboxScanTime = MutableStateFlow(0L)
     private val _inboxScanProgress = MutableStateFlow(0)
 
-    override val smsPermissionStatus: Flow<PermissionStatus> = _smsPermissionStatus
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), PermissionStatus.NOT_REQUESTED)
-
-    override val notificationPermissionStatus: Flow<PermissionStatus> = _notificationPermissionStatus
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), PermissionStatus.NOT_REQUESTED)
-
-    override val contactsPermissionStatus: Flow<PermissionStatus> = _contactsPermissionStatus
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), PermissionStatus.NOT_REQUESTED)
-
-    override val isSmsCaptureActive: Flow<Boolean> = _isSmsCaptureActive
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val isNotificationCaptureActive: Flow<Boolean> = _isNotificationCaptureActive
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), false)
-
-    override val lastCaptureTime: Flow<Long> = _lastCaptureTime
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), 0L)
-
-    override val lastInboxScanTime: Flow<Long> = _lastInboxScanTime
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), 0L)
-
-    override val inboxScanProgress: Flow<Int> = _inboxScanProgress
-        .distinctUntilChanged()
-        .shareIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(), 0)
+    override val smsPermissionStatus: Flow<PermissionStatus> = _smsPermissionStatus.asStateFlow()
+    override val notificationPermissionStatus: Flow<PermissionStatus> = _notificationPermissionStatus.asStateFlow()
+    override val contactsPermissionStatus: Flow<PermissionStatus> = _contactsPermissionStatus.asStateFlow()
+    override val isSmsCaptureActive: Flow<Boolean> = _isSmsCaptureActive.asStateFlow()
+    override val isNotificationCaptureActive: Flow<Boolean> = _isNotificationCaptureActive.asStateFlow()
+    override val lastCaptureTime: Flow<Long> = _lastCaptureTime.asStateFlow()
+    override val lastInboxScanTime: Flow<Long> = _lastInboxScanTime.asStateFlow()
+    override val inboxScanProgress: Flow<Int> = _inboxScanProgress.asStateFlow()
 
     override suspend fun requestSmsPermission(): Boolean {
         delay(500)
@@ -100,7 +75,7 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
         delay(200)
     }
 
-    override suspend fun scanInbox(daysBack: Int = 90): InboxScanResult {
+    override suspend fun scanInbox(daysBack: Int): InboxScanResult {
         delay(1000)
         _lastInboxScanTime.value = System.currentTimeMillis()
         _inboxScanProgress.value = 100

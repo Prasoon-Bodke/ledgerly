@@ -15,7 +15,7 @@ data class Account(
     val bankName: String,
     val accountType: AccountType = AccountType.SAVINGS,
     val isDefault: Boolean = false,
-    val color: Int = 0xFF2196F3,
+    val color: Int = 0xFF2196F3.toInt(),
     val icon: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
