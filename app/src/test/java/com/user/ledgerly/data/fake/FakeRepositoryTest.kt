@@ -10,7 +10,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FakeTransactionRepositoryTest {
 
     private lateinit var repository: FakeTransactionRepository
@@ -164,7 +169,7 @@ class FakeTransactionRepositoryTest {
         val summaries = repository.getMonthlySummaries(12)
         assertEquals(12, summaries.size)
         summaries.forEach { summary ->
-            assertTrue(summary.month.matches("\\d{4}-\\d{2}"))
+            assertTrue(summary.month.matches(Regex("\\d{4}-\\d{2}")))
         }
     }
 
@@ -213,6 +218,8 @@ class FakeTransactionRepositoryTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FakeCategoryRepositoryTest {
 
     private lateinit var repository: FakeCategoryRepository
@@ -239,7 +246,7 @@ class FakeCategoryRepositoryTest {
     @Test
     fun testInsertCustomCategory() = runBlocking {
         repository.initializeDefaults()
-        val custom = Category(name = "Custom Category", icon = "star", color = 0xFFFF0000)
+        val custom = Category(name = "Custom Category", icon = "star", color = 0xFFFF0000.toInt())
         val id = repository.insert(custom)
         assertTrue(id > 0)
 
@@ -260,6 +267,8 @@ class FakeCategoryRepositoryTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FakeBudgetRepositoryTest {
 
     private lateinit var transactionRepo: FakeTransactionRepository
@@ -302,6 +311,8 @@ class FakeBudgetRepositoryTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FakeSettingsRepositoryTest {
 
     private lateinit var repository: FakeSettingsRepository
@@ -346,6 +357,8 @@ class FakeSettingsRepositoryTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FakeCaptureRepositoryTest {
 
     private lateinit var repository: FakeCaptureRepository
@@ -393,6 +406,8 @@ class FakeCaptureRepositoryTest {
     }
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FakeAppLockManagerTest {
 
     private lateinit var manager: FakeAppLockManager
@@ -448,7 +463,7 @@ class FakeAppLockManagerTest {
     @Test
     fun testOnAppBackgroundForeground() = runBlocking {
         manager.enableLock()
-        assertFalse(manager.isLocked.first())
+        assertTrue(manager.isLocked.first())
 
         manager.onAppBackground()
         assertTrue(manager.isLocked.first())

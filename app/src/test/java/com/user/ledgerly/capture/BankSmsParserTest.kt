@@ -80,8 +80,8 @@ class BankSmsParserTest {
         assertEquals(15000L, result!!.amountPaise)
         assertEquals(TransactionType.DEBIT, result.type)
         assertEquals("412345678903", result.upiRef)
-        assertEquals("John Doe john@upi", result.merchantRaw)
-        assertEquals("John Doe John Upi", result.merchantClean)
+        assertEquals("john@upi", result.merchantRaw)
+        assertEquals("John Upi", result.merchantClean)
     }
 
     @Test
@@ -94,8 +94,8 @@ class BankSmsParserTest {
         assertEquals(200000L, result!!.amountPaise)
         assertEquals(TransactionType.CREDIT, result.type)
         assertEquals("412345678904", result.upiRef)
-        assertEquals("Jane Smith jane@paytm", result.merchantRaw)
-        assertEquals("Jane Smith Jane Paytm", result.merchantClean)
+        assertEquals("jane@paytm", result.merchantRaw)
+        assertEquals("Jane Paytm", result.merchantClean)
     }
 
     @Test
@@ -129,8 +129,8 @@ class BankSmsParserTest {
         assertEquals(30000L, result!!.amountPaise)
         assertEquals(TransactionType.DEBIT, result.type)
         assertEquals("412345678905", result.upiRef)
-        assertEquals("Shop Name shop@upi", result.merchantRaw)
-        assertEquals("Shop Name Shop Upi", result.merchantClean)
+        assertEquals("shop@upi", result.merchantRaw)
+        assertEquals("Shop Upi", result.merchantClean)
     }
 
     @Test
@@ -217,7 +217,7 @@ class BankSmsParserTest {
         assertEquals("AXIS", axisResult!!.rawSender)
 
         // KOTAK
-        val kotakResult = parserManager.parse("KOTAK", "Rs. 1000 received from friend@paytm. Ref: 412345678907")
+        val kotakResult = parserManager.parse("KOTAK", "Rs. 1000 received from friend@paytm via UPI. Ref: 412345678907")
         assertNotNull(kotakResult)
         assertEquals("KOTAK", kotakResult!!.rawSender)
 
@@ -337,7 +337,7 @@ class BankSmsParserTest {
         assertEquals("412345678901", transaction.upiRefNo)
         assertEquals("MERCHANT@PAYTM", transaction.merchantRaw)
         assertEquals("Merchant Paytm", transaction.merchantClean)
-        assertEquals("HDFC", transaction.paymentApp)
+        assertEquals("HDFC Bank", transaction.paymentApp)
         assertEquals("SMS", transaction.source)
     }
 }

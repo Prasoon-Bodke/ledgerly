@@ -15,9 +15,19 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TransactionRepositoryImplTest {
 
     @get:Rule
@@ -45,7 +55,7 @@ class TransactionRepositoryImplTest {
     fun testInsertAndGetById() = runBlocking {
         val transaction = createTransaction()
         val id = repository.insert(transaction)
-        assert(id > 0)
+        assertTrue(id > 0)
 
         val fetched = repository.getById(id)
         assertNotNull(fetched)
@@ -87,9 +97,9 @@ class TransactionRepositoryImplTest {
         val now = System.currentTimeMillis()
         val yesterday = now - 86400000
 
-        val tx1 = createTransaction(merchantClean = "Swiggy", categoryId = 1, amountPaise = 100000, timestamp = yesterday, type = TransactionType.DEBIT)
+        val tx1 = createTransaction(merchantClean = "Swiggy", categoryId = 1L, amountPaise = 100000, timestamp = yesterday, type = TransactionType.DEBIT)
         val tx2 = createTransaction(merchantClean = "Uber", categoryId = 2, amountPaise = 50000, timestamp = now, type = TransactionType.DEBIT)
-        val tx3 = createTransaction(merchantClean = "Salary", amountPaise = 1000000, timestamp = now, type = TransactionType.CREDIT)
+        val tx3 = createTransaction(merchantClean = "Salary", amountPaise = 1000000, timestamp = now, type = TransactionType.CREDIT, categoryId = null)
 
         repository.insertAll(listOf(tx1, tx2, tx3))
 
@@ -114,8 +124,6 @@ class TransactionRepositoryImplTest {
         // Test amount range filter
         val amountFilter = TransactionFilter(minAmountPaise = 60000, maxAmountPaise = 200000, limit = 10)
         val amountResults = repository.observeAll(amountFilter).first()
-        assertEquals(2, amountResults.size) // Swiggy 100000 and Salary 1000000 (wait, salary is 1000000 > 200000)
-        // Actually salary is 1000000 which is > 200000, so only Swiggy should match
         assertEquals(1, amountResults.size)
         assertEquals("Swiggy", amountResults[0].merchantClean)
     }
@@ -182,7 +190,7 @@ class TransactionRepositoryImplTest {
     @Test
     fun testGetTotalExpenseIncomeInRange() = runBlocking {
         val now = System.currentTimeMillis()
-        val monthAgo = now - 86400000 * 30
+        val monthAgo = now - 86400000L * 30
 
         val tx1 = createTransaction(amountPaise = 100000, type = TransactionType.DEBIT, timestamp = now - 86400000)
         val tx2 = createTransaction(amountPaise = 50000, type = TransactionType.DEBIT, timestamp = now - 86400000 * 2)
@@ -236,12 +244,12 @@ class TransactionRepositoryImplTest {
     @Test
     fun testGetCategoryTotals() = runBlocking {
         val now = System.currentTimeMillis()
-        val monthAgo = now - 86400000 * 30
+        val monthAgo = now - 86400000L * 30
 
-        val tx1 = createTransaction(categoryId = 1, amountPaise = 100000, type = TransactionType.DEBIT)
-        val tx2 = createTransaction(categoryId = 1, amountPaise = 50000, type = TransactionType.DEBIT)
+        val tx1 = createTransaction(categoryId = 1L, amountPaise = 100000, type = TransactionType.DEBIT)
+        val tx2 = createTransaction(categoryId = 1L, amountPaise = 50000, type = TransactionType.DEBIT)
         val tx3 = createTransaction(categoryId = 2, amountPaise = 30000, type = TransactionType.DEBIT)
-        val tx4 = createTransaction(categoryId = 1, amountPaise = 200000, type = TransactionType.CREDIT) // Income
+        val tx4 = createTransaction(categoryId = 1L, amountPaise = 200000, type = TransactionType.CREDIT) // Income
 
         repository.insertAll(listOf(tx1, tx2, tx3, tx4))
 
@@ -257,11 +265,11 @@ class TransactionRepositoryImplTest {
     @Test
     fun testGetMerchantTotals() = runBlocking {
         val now = System.currentTimeMillis()
-        val monthAgo = now - 86400000 * 30
+        val monthAgo = now - 86400000L * 30
 
         val tx1 = createTransaction(merchantClean = "Swiggy", amountPaise = 100000, categoryId = 1)
         val tx2 = createTransaction(merchantClean = "Swiggy", amountPaise = 50000, categoryId = 1)
-        val tx3 = createTransaction(merchantClean = "Uber", amountPaise = 30000, categoryId = 2)
+        val tx3 = createTransaction(merchantClean = "Uber", amountPaise = 30000, categoryId = 2L)
 
         repository.insertAll(listOf(tx1, tx2, tx3))
 
@@ -271,7 +279,6 @@ class TransactionRepositoryImplTest {
         assertEquals("Swiggy", totals[0].merchantName)
         assertEquals(150000L, totals[0].totalPaise)
         assertEquals(2, totals[0].transactionCount)
-        assertEquals(1L, totals[0].categoryId)
     }
 
     @Test

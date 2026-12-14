@@ -12,9 +12,16 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class DeleteTransactionTest {
 
     @get:Rule
@@ -47,7 +54,7 @@ class DeleteTransactionTest {
         val tx = createTransaction()
         val id = fakeRepository.insert(tx)
 
-        val result = useCase(id)
+        val result = useCase.invoke(id)
 
         assertTrue(result is DeleteTransaction.Result.Success)
     }
@@ -56,7 +63,7 @@ class DeleteTransactionTest {
     fun testDeleteNonExistentTransaction() = runBlocking {
         val useCase = DeleteTransaction(fakeRepository)
 
-        val result = useCase(999999L)
+        val result = useCase.invoke(999999L)
 
         assertTrue(result is DeleteTransaction.Result.Failure)
         assertTrue((result as DeleteTransaction.Result.Failure).error.contains("not found"))
@@ -72,7 +79,7 @@ class DeleteTransactionTest {
         val id2 = fakeRepository.insert(tx2)
         val id3 = fakeRepository.insert(tx3)
 
-        val result = useCase(listOf(id1, id2, id3))
+        val result = useCase.invoke(listOf(id1, id2, id3))
 
         assertTrue(result is DeleteTransaction.Result.Success)
         assertEquals(3, (result as DeleteTransaction.Result.Success).value.size)
@@ -84,7 +91,7 @@ class DeleteTransactionTest {
         val tx = createTransaction()
         val id = fakeRepository.insert(tx)
 
-        val result = useCase(listOf(id, 999999L))
+        val result = useCase.invoke(listOf(id, 999999L))
 
         assertTrue(result is DeleteTransaction.Result.Failure)
     }

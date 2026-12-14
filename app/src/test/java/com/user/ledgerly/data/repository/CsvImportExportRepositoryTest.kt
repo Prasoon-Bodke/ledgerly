@@ -4,19 +4,24 @@ import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.user.ledgerly.data.db.AppDatabase
-import com.user.ledgerly.domain.enums.TransactionType
+import com.user.ledgerly.domain.model.TransactionType
 import com.user.ledgerly.domain.model.Transaction
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class CsvImportExportRepositoryTest {
 
     @get:Rule
@@ -42,7 +47,7 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testParseStandardCsv() = runBlocking {
+    fun testParseStandardCsv() = runBlocking<Unit> {
         val csvWithHeaders = """Date,Description,Debit,Credit,Balance
 2024-01-15,Swiggy,250.00,,5000.00
 2024-01-16,Uber,150.00,,4850.00
@@ -68,7 +73,7 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testParseCsvWithDifferentDateFormats() = runBlocking {
+    fun testParseCsvWithDifferentDateFormats() = runBlocking<Unit> {
         // Test Indian date format parsing
         val indianDateCsv = """Date,Description,Debit,Credit
 15-01-2024,Amazon,1500.00,
@@ -92,7 +97,7 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testCommitImportWithDeduplication() = runBlocking {
+    fun testCommitImportWithDeduplication() = runBlocking<Unit> {
         val csvWithHeaders = """Date,Description,Debit,Credit
 2024-01-15,Swiggy,250.00,
 2024-01-16,Uber,150.00,
@@ -123,9 +128,10 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testExportToCsv() = runBlocking {
+    fun testExportToCsv() = runBlocking<Unit> {
         // Insert test transactions
         val tx1 = Transaction(
+            upiRef = "TEST_TX_1",
             amountPaise = 25000, // ₹250
             type = TransactionType.DEBIT,
             timestamp = 1705312800000, // 2024-01-15
@@ -133,6 +139,7 @@ class CsvImportExportRepositoryTest {
             source = "TEST"
         )
         val tx2 = Transaction(
+            upiRef = "TEST_TX_2",
             amountPaise = 500000, // ₹5000
             type = TransactionType.CREDIT,
             timestamp = 1704544800000, // 2024-01-06
@@ -147,7 +154,7 @@ class CsvImportExportRepositoryTest {
         val tempFile = File.createTempFile("test_csv_export", ".csv")
         val outputStream = FileOutputStream(tempFile)
 
-        repository.exportToCsv(outputStream, 0L, System.currentTimeMillis())
+        CsvExportRepository(transactionDao).exportToCsv(outputStream, 0L, System.currentTimeMillis())
         outputStream.close()
 
         val content = tempFile.readText()
@@ -159,7 +166,7 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testParseAmountFromVariousFormats() = runBlocking {
+    fun testParseAmountFromVariousFormats() = runBlocking<Unit> {
         val testCases = listOf(
             "250.00" to 25000L,
             "1,234.50" to 123450L,
@@ -174,10 +181,10 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testFormatAmount() = runBlocking {
+    fun testFormatAmount() = runBlocking<Unit> {
         val testCases = listOf(
             25000L to "₹250.00",
-            500000L to "₹5000.00",
+            500000L to "₹5,000.00",
             99L to "₹0.99"
         )
 
@@ -188,7 +195,7 @@ class CsvImportExportRepositoryTest {
     }
 
     @Test
-    fun testImportWithTypeColumn() = runBlocking {
+    fun testImportWithTypeColumn() = runBlocking<Unit> {
         // CSV with Type column for proper income/expense classification
         val csvWithType = """Date,Description,Debit,Credit
 2024-01-15,Swiggy,250.00,

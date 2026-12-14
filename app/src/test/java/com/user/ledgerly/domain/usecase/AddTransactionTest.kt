@@ -12,9 +12,17 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class AddTransactionTest {
 
     @get:Rule
@@ -145,9 +153,9 @@ class AddTransactionTest {
         val result2 = useCase(tx2)
 
         assertTrue(result1 is AddTransaction.Result.Success)
-        // Second insert with same upiRefNo should return 0 (OnConflictStrategy.IGNORE)
+        // Second insert with same upiRefNo is ignored by the unique index (Room returns -1)
         assertTrue(result2 is AddTransaction.Result.Success)
-        assertEquals(0L, (result2 as AddTransaction.Result.Success).value)
+        assertEquals(-1L, (result2 as AddTransaction.Result.Success).value)
     }
 
     @Test
@@ -161,9 +169,9 @@ class AddTransactionTest {
 
         assertTrue(result1 is AddTransaction.Result.Success)
         assertTrue(result2 is AddTransaction.Result.Success)
-        // Both should succeed for MANUAL source (no dedupe check in use case)
+        // The use case does not dedupe MANUAL rows, but the unique UPI index still rejects the copy.
         assertTrue((result1 as AddTransaction.Result.Success).value > 0)
-        assertTrue((result2 as AddTransaction.Result.Success).value > 0)
+        assertEquals(-1L, (result2 as AddTransaction.Result.Success).value)
     }
 
     private fun createTransaction(

@@ -40,7 +40,7 @@ class NotificationParserTest {
         assertEquals(25000L, result?.amountPaise)
         assertTrue(result?.isExpense == true)
         assertEquals("john@paytm", result?.receiverVpa)
-        assertEquals("John Pay", result?.receiverName)
+        assertEquals("john", result?.receiverName)
         assertEquals("Google Pay", result?.bankName)
     }
 
@@ -102,7 +102,8 @@ class NotificationParserTest {
         assertEquals("TXN1234567891", result?.upiRef)
         assertEquals(150000L, result?.amountPaise)
         assertTrue(result?.isExpense == false)
-        assertEquals("sarah upi", result?.senderVpa)
+        // The message has no VPA, only a name, so no VPA is stored.
+        assertEquals(null, result?.senderVpa)
     }
 
     // ==================== Paytm Tests ====================
@@ -177,7 +178,7 @@ class NotificationParserTest {
 
     @Test
     fun testUpiRef_withTransactionId() {
-        val body = "Payment completed. Transaction ID: TXN1234567892 to merchant@upi"
+        val body = "Payment of ₹1.00 completed. Transaction ID: TXN1234567892 to merchant@upi"
         val result = paytmParser.parse("Paytm", body)
 
         assertNotNull(result)

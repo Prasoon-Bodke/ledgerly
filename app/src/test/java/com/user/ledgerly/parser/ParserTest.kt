@@ -1,8 +1,11 @@
 package com.user.ledgerly.parser
 
 import com.user.ledgerly.domain.model.Transaction
-import org.junit.Assert.*
 import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class ParserTest {
 
@@ -49,7 +52,7 @@ class HdfcParserTest {
         assertTrue(result.isExpense)
         assertEquals("HDFC Bank", result.bankName)
         assertEquals("You", result.senderName)
-        assertEquals("MERCHANT@PAYTM", result.receiverVpa)
+        assertEquals("merchant@paytm", result.receiverVpa)
     }
 
     @Test
@@ -61,7 +64,7 @@ class HdfcParserTest {
         assertEquals("412345678902", result.upiRef)
         assertEquals(100000L, result.amountPaise)
         assertFalse(result.isExpense)
-        assertEquals("FRIEND@ICICI", result.senderVpa)
+        assertEquals("friend@icici", result.senderVpa)
         assertEquals("You", result.receiverName)
     }
 }
@@ -177,7 +180,17 @@ class ParserManagerTest {
     private val axisParser = AxisParser()
     private val kotakParser = KotakParser()
     private val genericParser = GenericUpiParser()
-    private val manager = ParserManager(hdfcParser, iciciParser, sbiParser, axisParser, kotakParser, genericParser)
+    private val manager = ParserManager(
+        hdfcParser,
+        iciciParser,
+        sbiParser,
+        axisParser,
+        kotakParser,
+        GooglePayParser(),
+        PhonePeParser(),
+        PaytmParser(),
+        genericParser
+    )
 
     @Test
     fun testRoutesToHdfc() {

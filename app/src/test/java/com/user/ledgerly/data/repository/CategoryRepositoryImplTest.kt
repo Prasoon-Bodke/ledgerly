@@ -9,8 +9,19 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class CategoryRepositoryImplTest {
 
     @get:Rule
@@ -64,7 +75,7 @@ class CategoryRepositoryImplTest {
     @Test
     fun testInsertCustomCategory() = runBlocking {
         repository.initializeDefaults()
-        val custom = Category(name = "Custom Category", icon = "star", color = 0xFFFF0000)
+        val custom = Category(name = "Custom Category", icon = "star", color = 0xFFFF0000.toInt())
         val id = repository.insert(custom)
         assertTrue(id > 0)
 
@@ -83,7 +94,7 @@ class CategoryRepositoryImplTest {
         // Add a child category
         val parent = withChildren.find { it.category.name == "Food & Dining" }
         assertNotNull(parent)
-        val child = Category(name = "Restaurants", icon = "restaurant", color = 0xFFE91E63, parentId = parent!!.category.id)
+        val child = Category(name = "Restaurants", icon = "restaurant", color = 0xFFE91E63.toInt(), parentId = parent!!.category.id)
         repository.insert(child)
 
         val withChildrenAfter = repository.getAllWithChildren()
@@ -103,7 +114,7 @@ class CategoryRepositoryImplTest {
     fun testObserveChildren() = runBlocking {
         repository.initializeDefaults()
         val food = repository.observeTopLevel().first().find { it.name == "Food & Dining" }!!
-        val child = Category(name = "Delivery", icon = "delivery", color = 0xFFE91E63, parentId = food.id)
+        val child = Category(name = "Delivery", icon = "delivery", color = 0xFFE91E63.toInt(), parentId = food.id)
         repository.insert(child)
 
         val children = repository.observeChildren(food.id).first()
@@ -116,19 +127,19 @@ class CategoryRepositoryImplTest {
         repository.initializeDefaults()
         val food = repository.observeTopLevel().first().find { it.name == "Food & Dining" }!!
 
-        val updated = food.copy(name = "Food & Drinks", color = 0xFFD81B60)
+        val updated = food.copy(name = "Food & Drinks", color = 0xFFD81B60.toInt())
         val result = repository.update(updated)
         assertEquals(1, result)
 
         val fetched = repository.getById(food.id)
         assertEquals("Food & Drinks", fetched!!.name)
-        assertEquals(0xFFD81B60, fetched.color)
+        assertEquals(0xFFD81B60.toInt(), fetched.color)
     }
 
     @Test
     fun testDelete() = runBlocking {
         repository.initializeDefaults()
-        val custom = Category(name = "To Delete", icon = "delete", color = 0xFF000000)
+        val custom = Category(name = "To Delete", icon = "delete", color = 0xFF000000.toInt())
         val id = repository.insert(custom)
 
         assertNotNull(repository.getById(id))

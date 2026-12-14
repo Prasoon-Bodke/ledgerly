@@ -9,8 +9,19 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class MerchantRuleDaoTest {
 
     @get:Rule
@@ -44,7 +55,7 @@ class MerchantRuleDaoTest {
             priority = 10
         )
         val id = merchantRuleDao.insert(entity)
-        assert(id > 0)
+        assertTrue(id > 0)
 
         val fetched = merchantRuleDao.getById(id).first()
         assertNotNull(fetched)
@@ -143,7 +154,8 @@ class MerchantRuleDaoTest {
         val id = merchantRuleDao.insert(entity)
         assertNotNull(merchantRuleDao.getById(id).first())
 
-        val result = merchantRuleDao.delete(id)
+        val stored = merchantRuleDao.getById(id).first()!!
+        val result = merchantRuleDao.delete(stored)
         assertEquals(1, result)
         assertNull(merchantRuleDao.getById(id).first())
     }

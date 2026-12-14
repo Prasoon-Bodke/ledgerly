@@ -4,15 +4,25 @@ import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.user.ledgerly.data.db.AppDatabase
-import com.user.ledgerly.domain.enums.BudgetStatus
 import com.user.ledgerly.domain.model.Budget
 import com.user.ledgerly.domain.model.BudgetProgress
+import com.user.ledgerly.domain.model.BudgetStatus
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class BudgetRepositoryTest {
 
     @get:Rule
@@ -67,14 +77,14 @@ class BudgetRepositoryTest {
     fun testUpdateSpent_increments_spent_amount() = runBlocking {
         // Create a budget first
         val budget = Budget(categoryId = 1, month = "2024-12", limitPaise = 1000000L)
-        repository.insert(budget)
+        val id = repository.insert(budget)
 
         // Update spent
         val result = repository.updateSpent(1L, "2024-12", 100000L)  // ₹1,000
 
         assertEquals(1, result)
 
-        val updated = repository.getById(budget.id)
+        val updated = repository.getById(id)
         assertNotNull(updated)
         assertEquals(100000L, updated!!.spentPaise)
     }
@@ -82,11 +92,11 @@ class BudgetRepositoryTest {
     @Test
     fun testUpdateSpent_adds_to_existing_spent() = runBlocking {
         val budget = Budget(categoryId = 1, month = "2024-12", limitPaise = 1000000L, spentPaise = 50000L)
-        repository.insert(budget)
+        val id = repository.insert(budget)
 
         repository.updateSpent(1L, "2024-12", 30000L)
 
-        val updated = repository.getById(budget.id)
+        val updated = repository.getById(id)
         assertNotNull(updated)
         assertEquals(80000L, updated!!.spentPaise)  // 50000 + 30000
     }

@@ -2,6 +2,8 @@ package com.user.ledgerly.capture
 
 import com.user.ledgerly.domain.model.TransactionType
 import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import java.io.File
 import java.nio.charset.StandardCharsets
 
@@ -86,7 +88,7 @@ class FixtureParseRateTest {
 
         // Assert minimum parse rate
         val parseRate = successCount.toDouble() / testCases.size
-        assertTrue("Parse rate should be >= 80%, got ${(parseRate * 100).toString().take(5)}%", parseRate >= 0.8)
+        assertTrue(parseRate >= 0.8, "Parse rate should be >= 80%, got ${(parseRate * 100).toString().take(5)}%")
     }
 
     @Test

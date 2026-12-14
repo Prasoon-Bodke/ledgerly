@@ -10,17 +10,17 @@ class TransactionCategorizerTest {
     private val categorizer = TransactionCategorizer()
 
     private val categories = listOf(
-        Category(id = 1, name = "Food & Dining", icon = "restaurant", color = 0xFFE91E63),
-        Category(id = 2, name = "Transport", icon = "directions_car", color = 0xFF2196F3),
-        Category(id = 3, name = "Shopping", icon = "shopping_bag", color = 0xFF9C27B0),
-        Category(id = 4, name = "Bills & Utilities", icon = "receipt", color = 0xFFFF9800),
-        Category(id = 5, name = "Entertainment", icon = "movie", color = 0xFF673AB7),
-        Category(id = 6, name = "Health & Fitness", icon = "local_hospital", color = 0xFFF44336),
-        Category(id = 7, name = "Education", icon = "school", color = 0xFF3F51B5),
-        Category(id = 8, name = "Groceries", icon = "shopping_cart", color = 0xFF4CAF50),
-        Category(id = 9, name = "Investments", icon = "trending_up", color = 0xFF795548),
-        Category(id = 10, name = "Transfers", icon = "swap_horiz", color = 0xFF607D8B),
-        Category(id = 11, name = "Others", icon = "more_horiz", color = 0xFF9E9E9E)
+        Category(id = 1, name = "Food & Dining", icon = "restaurant", color = 0xFFE91E63.toInt()),
+        Category(id = 2, name = "Transport", icon = "directions_car", color = 0xFF2196F3.toInt()),
+        Category(id = 3, name = "Shopping", icon = "shopping_bag", color = 0xFF9C27B0.toInt()),
+        Category(id = 4, name = "Bills & Utilities", icon = "receipt", color = 0xFFFF9800.toInt()),
+        Category(id = 5, name = "Entertainment", icon = "movie", color = 0xFF673AB7.toInt()),
+        Category(id = 6, name = "Health & Fitness", icon = "local_hospital", color = 0xFFF44336.toInt()),
+        Category(id = 7, name = "Education", icon = "school", color = 0xFF3F51B5.toInt()),
+        Category(id = 8, name = "Groceries", icon = "shopping_cart", color = 0xFF4CAF50.toInt()),
+        Category(id = 9, name = "Investments", icon = "trending_up", color = 0xFF795548.toInt()),
+        Category(id = 10, name = "Transfers", icon = "swap_horiz", color = 0xFF607D8B.toInt()),
+        Category(id = 11, name = "Others", icon = "more_horiz", color = 0xFF9E9E9E.toInt())
     )
 
     @Test

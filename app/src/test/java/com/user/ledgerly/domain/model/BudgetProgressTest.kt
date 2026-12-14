@@ -191,7 +191,7 @@ class BudgetProgressTest {
         // 80.1% should be AMBER
         val budget80_1 = Budget(
             id = 1, categoryId = 1, month = "2024-12",
-            limitPaise = 10000L, spentPaise = 801L  // 80.1%
+            limitPaise = 10000L, spentPaise = 8010L  // 80.1%
         )
         assertEquals(BudgetStatus.AMBER, BudgetProgress.fromBudget(budget80_1).status)
 
