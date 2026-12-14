@@ -97,9 +97,8 @@ class FakeCategoryRepository @Inject constructor() : CategoryRepository {
             Category(id = 6, name = "Health & Fitness", icon = "local_hospital", color = 0xFFF44336.toInt(), isSystem = true, sortOrder = 6),
             Category(id = 7, name = "Education", icon = "school", color = 0xFF3F51B5.toInt(), isSystem = true, sortOrder = 7),
             Category(id = 8, name = "Groceries", icon = "shopping_cart", color = 0xFF4CAF50.toInt(), isSystem = true, sortOrder = 8),
-            Category(id = 9, name = "Investments", icon = "trending_up", color = 0xFF795548.toInt(), isSystem = true, sortOrder = 9),
-            Category(id = 10, name = "Transfers", icon = "swap_horiz", color = 0xFF607D8B.toInt(), isSystem = true, sortOrder = 10),
-            Category(id = 11, name = "Others", icon = "more_horiz", color = 0xFF9E9E9E.toInt(), isSystem = true, sortOrder = 11),
+            Category(id = 9, name = "Rent", icon = "home", color = 0xFF795548.toInt(), isSystem = true, sortOrder = 9),
+            Category(id = 10, name = "Other", icon = "more_horiz", color = 0xFF9E9E9E.toInt(), isSystem = true, sortOrder = 10),
         )
 
         _categories.value = defaults.associateBy({ it.id }, { it }).toMutableMap()

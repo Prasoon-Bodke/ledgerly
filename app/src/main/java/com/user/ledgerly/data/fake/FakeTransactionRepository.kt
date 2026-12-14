@@ -28,7 +28,9 @@ class FakeTransactionRepository @Inject constructor() : TransactionRepository {
     private val idGenerator = AtomicLong(1000)
     private val _transactions = MutableStateFlow<MutableMap<Long, Transaction>>(
         mutableMapOf()
-    ).apply {
+    )
+
+    init {
         initializeSampleData()
     }
 
@@ -659,8 +661,9 @@ class FakeTransactionRepository @Inject constructor() : TransactionRepository {
             ),
         )
 
-        sampleTransactions.forEach { tx ->
-            _transactions.value[tx.id] = tx
+        sampleTransactions.forEachIndexed { index, tx ->
+            val id = (index + 1).toLong()
+            _transactions.value[id] = tx.copy(id = id)
         }
     }
 

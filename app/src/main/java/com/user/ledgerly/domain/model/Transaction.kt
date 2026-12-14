@@ -58,9 +58,21 @@ data class Transaction(
         fun formatAmount(paise: Long): String {
             val sign = if (paise < 0) "-" else ""
             val absPaise = kotlin.math.abs(paise)
-            val rupees = absPaise / 100
+            val digits = (absPaise / 100).toString()
+            val grouped = if (digits.length <= 3) digits else {
+                val last3 = digits.takeLast(3)
+                val rest = digits.dropLast(3)
+                val parts = mutableListOf<String>()
+                var index = rest.length
+                while (index > 0) {
+                    val start = (index - 2).coerceAtLeast(0)
+                    parts.add(0, rest.substring(start, index))
+                    index = start
+                }
+                parts.joinToString(",") + "," + last3
+            }
             val paisa = absPaise % 100
-            return "${sign}₹${rupees}.${paisa.toString().padStart(2, '0')}"
+            return "${sign}₹${grouped}.${paisa.toString().padStart(2, '0')}"
         }
 
         fun parseAmount(amountStr: String): Long {

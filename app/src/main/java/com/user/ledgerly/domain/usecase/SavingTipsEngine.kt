@@ -32,6 +32,7 @@ object SavingTipsEngine {
     ): List<SavingTip> {
         val months = baselineMonths.coerceAtLeast(1)
         val current = currentMonthTransactions.expenses()
+        if (current.isEmpty()) return emptyList()
         val baseline = baselineTransactions.expenses()
         val tips = mutableListOf<SavingTip>()
 

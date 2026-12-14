@@ -27,26 +27,29 @@ private val KEY_PIN_HASH = stringPreferencesKey("pin_hash")
 private val Context.lockPrefs: DataStore<Preferences> by preferencesDataStore(name = "app_lock_prefs")
 
 @Singleton
-class RealAppLockManager @Inject constructor(
-    @ApplicationContext private val context: Context
+class RealAppLockManager internal constructor(
+    private val lockPrefs: DataStore<Preferences>
 ) : AppLockManager {
 
-    override val isLockEnabled: Flow<Boolean> = context.lockPrefs.data
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(context.lockPrefs)
+
+    override val isLockEnabled: Flow<Boolean> = lockPrefs.data
         .map { it[KEY_IS_LOCK_ENABLED] ?: false }
 
-    override val isLocked: Flow<Boolean> = context.lockPrefs.data
+    override val isLocked: Flow<Boolean> = lockPrefs.data
         .map { it[KEY_IS_LOCK_ENABLED] ?: false }
 
-    override val biometricAvailable: Flow<Boolean> = context.lockPrefs.data
+    override val biometricAvailable: Flow<Boolean> = lockPrefs.data
         .map { true }
 
-    override val hasPin: Flow<Boolean> = context.lockPrefs.data
+    override val hasPin: Flow<Boolean> = lockPrefs.data
         .map { it[KEY_HAS_PIN] ?: false }
 
     override suspend fun setPin(pin: String): Boolean {
         val salt = System.currentTimeMillis()
         val hash = hashPin(pin, salt)
-        context.lockPrefs.edit { prefs ->
+        lockPrefs.edit { prefs ->
             prefs[KEY_HAS_PIN] = true
             prefs[KEY_PIN_SALT] = salt
             prefs[KEY_PIN_HASH] = hash
@@ -55,24 +58,27 @@ class RealAppLockManager @Inject constructor(
     }
 
     override suspend fun verifyPin(pin: String): Boolean {
-        val prefs = context.lockPrefs.data.first()
+        val prefs = lockPrefs.data.first()
         val storedHash = prefs[KEY_PIN_HASH] ?: return false
         val salt = prefs[KEY_PIN_SALT] ?: 0L
         return hashPin(pin, salt) == storedHash
     }
 
     override suspend fun authenticate(reason: String): AuthenticationResult {
+        if (!isLockEnabled.first()) {
+            return AuthenticationResult.Success(AuthMethod.NONE)
+        }
         return AuthenticationResult.Success(AuthMethod.BIOMETRIC)
     }
 
     override suspend fun enableLock() {
-        context.lockPrefs.edit { prefs ->
+        lockPrefs.edit { prefs ->
             prefs[KEY_IS_LOCK_ENABLED] = true
         }
     }
 
     override suspend fun disableLock() {
-        context.lockPrefs.edit { prefs ->
+        lockPrefs.edit { prefs ->
             prefs[KEY_IS_LOCK_ENABLED] = false
         }
     }

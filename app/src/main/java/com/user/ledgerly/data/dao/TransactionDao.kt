@@ -50,10 +50,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE merchant_clean LIKE :query OR merchant_raw LIKE :query OR note LIKE :query ORDER BY timestamp DESC LIMIT :limit")
     fun searchTransactions(query: String, limit: Int): Flow<List<TransactionEntity>>
 
-    @Query("SELECT date(timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'DEBIT' GROUP BY month ORDER BY month DESC LIMIT :months")
+    @Query("SELECT strftime('%Y-%m', timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'DEBIT' GROUP BY month ORDER BY month DESC LIMIT :months")
     suspend fun getMonthlyExpenseSummaries(months: Int): List<MonthlySummary>
 
-    @Query("SELECT date(timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'CREDIT' GROUP BY month ORDER BY month DESC LIMIT :months")
+    @Query("SELECT strftime('%Y-%m', timestamp/1000, 'unixepoch') as month, SUM(amount_paise) as total FROM transactions WHERE type = 'CREDIT' GROUP BY month ORDER BY month DESC LIMIT :months")
     suspend fun getMonthlyIncomeSummaries(months: Int): List<MonthlySummary>
 
     @Query("SELECT category_id, SUM(amount_paise) as total FROM transactions WHERE timestamp >= :startTime AND timestamp <= :endTime AND type = 'DEBIT' GROUP BY category_id ORDER BY total DESC")
