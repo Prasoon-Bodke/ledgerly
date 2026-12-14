@@ -31,10 +31,10 @@ class PaytmParser @Inject constructor() : BaseUpiParser() {
     override fun canParse(sender: String, body: String): Boolean {
         val bodyLower = body.lowercase()
         // Paytm notifications
-        return bodyLower.contains("paytm") ||
-               bodyLower.contains("paid to") ||
-               bodyLower.contains("received from") ||
-               (bodyLower.contains("₹") && bodyLower.contains("ref:"))
+        return sender.lowercase().contains("paytm") ||
+               bodyLower.contains("paytm") ||
+               (bodyLower.contains("₹") && bodyLower.contains("ref:") &&
+                   (bodyLower.contains("paid to") || bodyLower.contains("received from")))
     }
 
     override fun parse(sender: String, body: String): ParsedTransaction? {
@@ -60,7 +60,7 @@ class PaytmParser @Inject constructor() : BaseUpiParser() {
                 receiverVpa = cleanVpa(paidToMatcher.group(1))
                 receiverName = receiverVpa?.split("@")?.firstOrNull()
             } else if (vpas.isNotEmpty()) {
-                receiverVpa = vpas.last()
+                receiverVpa = cleanVpa(vpas.last())
             }
             senderVpa = vpas.firstOrNull()
         } else {
@@ -68,7 +68,7 @@ class PaytmParser @Inject constructor() : BaseUpiParser() {
             if (receivedFromMatcher.find()) {
                 senderVpa = cleanVpa(receivedFromMatcher.group(1))
             } else if (vpas.isNotEmpty()) {
-                senderVpa = vpas.first()
+                senderVpa = cleanVpa(vpas.first())
             }
             receiverVpa = vpas.lastOrNull()
         }
@@ -88,6 +88,6 @@ class PaytmParser @Inject constructor() : BaseUpiParser() {
     }
 
     private fun cleanVpa(vpa: String): String {
-        return vpa.trim().lowercase()
+        return vpa.trim().lowercase().trimEnd('.', ',', ';')
     }
 }

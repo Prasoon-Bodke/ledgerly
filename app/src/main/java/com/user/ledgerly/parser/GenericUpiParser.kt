@@ -66,11 +66,20 @@ class GenericUpiParser @Inject constructor() : BaseUpiParser() {
         }
 
         // Fallback to extracted VPAs
-        if (senderVpa == null && vpas.isNotEmpty()) {
-            senderVpa = vpas.firstOrNull { it != receiverVpa }
-        }
-        if (receiverVpa == null && vpas.size >= 2) {
-            receiverVpa = vpas.find { it != senderVpa }
+        if (isExpense) {
+            if (receiverVpa == null && vpas.isNotEmpty()) {
+                receiverVpa = vpas.firstNotNullOfOrNull { it.takeIf { vpa -> vpa != senderVpa } }
+            }
+            if (senderVpa == null && vpas.size >= 2) {
+                senderVpa = vpas.firstOrNull { it != receiverVpa }
+            }
+        } else {
+            if (senderVpa == null && vpas.isNotEmpty()) {
+                senderVpa = vpas.firstNotNullOfOrNull { it.takeIf { vpa -> vpa != receiverVpa } }
+            }
+            if (receiverVpa == null && vpas.size >= 2) {
+                receiverVpa = vpas.firstOrNull { it != senderVpa }
+            }
         }
 
         // Extract bank name from sender

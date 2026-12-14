@@ -86,7 +86,7 @@ abstract class BaseBankSmsParser : BankSmsParser {
         return null
     }
 
-    protected fun parseAmount(amountStr: String): Long {
+    internal fun parseAmount(amountStr: String): Long {
         val cleaned = amountStr.replace("[^0-9.]".toRegex(), "")
         val parts = cleaned.split(".")
         val rupees = parts[0].toLongOrNull() ?: 0
@@ -96,7 +96,7 @@ abstract class BaseBankSmsParser : BankSmsParser {
         return rupees * 100 + paise
     }
 
-    protected fun extractUpiRef(body: String): String? {
+    internal fun extractUpiRef(body: String): String? {
         val matcher = upiRefPattern.matcher(body)
         if (matcher.find()) {
             return matcher.group(1).uppercase()
@@ -104,7 +104,7 @@ abstract class BaseBankSmsParser : BankSmsParser {
         return null
     }
 
-    protected fun extractVpas(body: String): List<String> {
+    internal fun extractVpas(body: String): List<String> {
         val matcher = vpaPattern.matcher(body)
         val vpas = mutableListOf<String>()
         while (matcher.find()) {
@@ -174,24 +174,19 @@ abstract class BaseBankSmsParser : BankSmsParser {
         }
     }
 
-    protected fun normalizeMerchant(raw: String): String {
-        return raw
-            .replace("@okaxis", "")
-            .replace("@ybl", "")
-            .replace("@ibl", "")
-            .replace("@upi", "")
-            .replace("@paytm", "")
-            .replace("@icici", "")
-            .replace("@hdfc", "")
-            .replace("@sbi", "")
-            .replace("@kotak", "")
-            .replace("@axis", "")
-            .replace("@bank", "")
+    internal fun normalizeMerchant(raw: String): String {
+        var value = raw.lowercase()
+        listOf("okaxis", "ybl", "ibl", "upi", "paytm", "icici", "hdfc", "sbi", "kotak", "axis", "bank", "board")
+            .forEach { handle -> value = value.replace("@$handle", " $handle") }
+        return value
+            .replace("\\s+".toRegex(), " ")
             .trim()
-            .let { it.split(" ").map { it.capitalize() }.joinToString(" ") }
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
     }
 
-    protected fun normalizePaymentApp(sender: String): String {
+    internal fun normalizePaymentApp(sender: String): String {
         val upper = sender.uppercase()
         return when {
             upper.contains("HDFC") -> "HDFC"

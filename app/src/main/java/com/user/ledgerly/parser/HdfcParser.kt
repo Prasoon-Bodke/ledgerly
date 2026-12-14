@@ -25,11 +25,11 @@ class HdfcParser @Inject constructor() : BaseUpiParser() {
 
         // HDFC specific patterns
         val sentPattern = Pattern.compile(
-            "debited.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?UPI.*?to\\s+([^\\.]+)",
+            "debited.*?UPI.*?to\\s+([^\\.]+)",
             Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
         val receivedPattern = Pattern.compile(
-            "credited.*?([0-9,]+(?:\\.[0-9]{1,2})?).*?UPI.*?from\\s+([^\\.]+)",
+            "credited.*?UPI.*?from\\s+([^\\.]+)",
             Pattern.CASE_INSENSITIVE.or(Pattern.DOTALL)
         )
 
@@ -43,13 +43,13 @@ class HdfcParser @Inject constructor() : BaseUpiParser() {
             val matcher = sentPattern.matcher(body)
             if (matcher.find()) {
                 senderName = "You"
-                receiverName = matcher.group(2).trim()
+                receiverName = matcher.group(1).trim()
                 isExpense = true
             }
         } else if (receivedPattern.matcher(body).find()) {
             val matcher = receivedPattern.matcher(body)
             if (matcher.find()) {
-                senderName = matcher.group(2).trim()
+                senderName = matcher.group(1).trim()
                 receiverName = "You"
                 isExpense = false
             }

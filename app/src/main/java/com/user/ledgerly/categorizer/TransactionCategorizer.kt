@@ -24,8 +24,7 @@ class TransactionCategorizer @Inject constructor() {
         ),
         "Shopping" to listOf(
             "amazon", "flipkart", "myntra", "ajio", "nykaa", "meesho", "snapdeal", "shopclues",
-            "bigbasket", "grofers", "blinkit", "zepto", "dunzo", "swiggy instamart", "jiomart",
-            "dmart", "reliance", "trends", "westside", "pantaloons", "lifestyle", "shoppers stop",
+            "blinkit", "zepto", "reliance", "trends", "westside", "pantaloons", "lifestyle", "shoppers stop",
             "central", "brand factory", "outlet", "mall", "market", "shopping", "purchase",
             "order", "delivery", "cashback", "sale", "offer", "discount", "deal"
         ),
@@ -59,6 +58,7 @@ class TransactionCategorizer @Inject constructor() {
         ),
         "Groceries" to listOf(
             "grocery", "groceries", "supermarket", "kirana", "vegetable", "fruit", "milk",
+            "bigbasket", "grofers", "dunzo", "swiggy instamart", "jiomart", "dmart",
             "bread", "egg", "rice", "dal", "atta", "flour", "oil", "spice", "masala",
             "snack", "biscuit", "chocolate", "juice", "water bottle", "soft drink",
             "detergent", "soap", "shampoo", "toothpaste", "toilet paper", "tissue",
@@ -72,7 +72,7 @@ class TransactionCategorizer @Inject constructor() {
             "paytm money", "phonepe wealth", "etmoney", "kuvera", "smallcase", "tickertape"
         ),
         "Transfers" to listOf(
-            "transfer", "sent to", "received from", "upi", "imp", "neft", "rtgs", "imps",
+            "transfer", "sent to", "received from", "imp", "neft", "rtgs", "imps",
             "self transfer", "own account", "family", "friend", "relative", "parent",
             "mother", "father", "brother", "sister", "spouse", "husband", "wife",
             "child", "son", "daughter"

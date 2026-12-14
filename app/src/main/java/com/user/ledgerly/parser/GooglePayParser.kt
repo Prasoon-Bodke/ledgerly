@@ -68,7 +68,8 @@ class GooglePayParser @Inject constructor() : BaseUpiParser() {
                 receiverVpa = cleanVpa(sentMatcher.group(1))
                 receiverName = receiverVpa?.split("@")?.firstOrNull()
             } else if (vpas.isNotEmpty()) {
-                receiverVpa = vpas.last()
+                receiverVpa = cleanVpa(vpas.last())
+                receiverName = receiverVpa?.split("@")?.firstOrNull()
             }
             senderVpa = vpas.firstOrNull()
         } else {
@@ -77,7 +78,7 @@ class GooglePayParser @Inject constructor() : BaseUpiParser() {
                 senderVpa = cleanVpa(receivedMatcher.group(1))
                 receiverName = "You"
             } else if (vpas.isNotEmpty()) {
-                senderVpa = vpas.first()
+                senderVpa = cleanVpa(vpas.first())
             }
             receiverVpa = vpas.lastOrNull()
         }
@@ -97,6 +98,6 @@ class GooglePayParser @Inject constructor() : BaseUpiParser() {
     }
 
     private fun cleanVpa(vpa: String): String {
-        return vpa.trim().lowercase()
+        return vpa.trim().lowercase().trimEnd('.', ',', ';')
     }
 }

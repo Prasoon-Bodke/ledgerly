@@ -27,19 +27,21 @@ class PhonePeParser @Inject constructor() : BaseUpiParser() {
             Pattern.CASE_INSENSITIVE
         )
         private val PAID_PATTERN = Pattern.compile(
-            "paid\\s+(?:to\\s+)?([a-zA-Z0-9._-@\\s]+?)(?:\\.|Ref:|UPI|$)",
+            "paid\\s+(?:to\\s+)?([a-zA-Z0-9._@\\s-]+?)(?:\\.|Ref:|UPI|$)",
             Pattern.CASE_INSENSITIVE
         )
     }
 
     override fun canParse(sender: String, body: String): Boolean {
         val bodyLower = body.lowercase()
-        // PhonePe notifications come from various senders
-        return bodyLower.contains("phonepe") ||
-               bodyLower.contains("paytm") ||  // PhonePe sometimes uses Paytm sender
-               bodyLower.contains("paid to") ||
-               bodyLower.contains("received from") ||
-               (bodyLower.contains("₹") && bodyLower.contains("ref:"))
+        val senderLower = sender.lowercase()
+        // PhonePe notifications come from PhonePe or Paytm senders.
+        return senderLower.contains("phonepe") ||
+               senderLower.contains("paytm") ||
+               bodyLower.contains("phonepe") ||
+               bodyLower.contains("paytm") ||
+               (bodyLower.contains("₹") && bodyLower.contains("ref:") &&
+                   (bodyLower.contains("paid to") || bodyLower.contains("received from")))
     }
 
     override fun parse(sender: String, body: String): ParsedTransaction? {
@@ -47,7 +49,7 @@ class PhonePeParser @Inject constructor() : BaseUpiParser() {
         val upiRef = extractUpiRef(body) ?: return null
         val timestamp = System.currentTimeMillis()
 
-        val isExpense = !body.lowercase().contains("received") ||
+        val isExpense = !body.lowercase().contains("received") &&
                          !body.lowercase().contains("credited")
         val vpas = extractVpas(body)
 
@@ -65,7 +67,8 @@ class PhonePeParser @Inject constructor() : BaseUpiParser() {
                 receiverVpa = cleanVpa(paidToMatcher.group(1))
                 receiverName = receiverVpa?.split("@")?.firstOrNull()
             } else if (vpas.isNotEmpty()) {
-                receiverVpa = vpas.last()
+                receiverVpa = cleanVpa(vpas.last())
+                receiverName = receiverVpa?.split("@")?.firstOrNull()
             }
             senderVpa = vpas.firstOrNull()
         } else {
@@ -73,7 +76,7 @@ class PhonePeParser @Inject constructor() : BaseUpiParser() {
             if (receivedFromMatcher.find()) {
                 senderVpa = cleanVpa(receivedFromMatcher.group(1))
             } else if (vpas.isNotEmpty()) {
-                senderVpa = vpas.first()
+                senderVpa = cleanVpa(vpas.first())
             }
             receiverVpa = vpas.lastOrNull()
         }
@@ -93,6 +96,6 @@ class PhonePeParser @Inject constructor() : BaseUpiParser() {
     }
 
     private fun cleanVpa(vpa: String): String {
-        return vpa.trim().lowercase()
+        return vpa.trim().lowercase().trimEnd('.', ',', ';')
     }
 }
