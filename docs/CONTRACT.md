@@ -37,7 +37,7 @@ data class Transaction(
     val accountId: Long? = null,
     val categoryId: Long? = null,
     val notes: String? = null,
-    val source: String = "MANUAL",         // SMS, NOTIFICATION, MANUAL, CSV
+    val source: String = "MANUAL",         // SMS, NOTIFICATION, MANUAL, CSV, EMAIL
     val rawTextHash: String? = null,       // SHA-256 of raw SMS/notification
     val isExpense: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),
@@ -433,6 +433,45 @@ sealed interface AppLockManager {
 }
 ```
 
+### EmailAccountRepository
+```kotlin
+interface EmailAccountRepository {
+    // Account status flows
+    val isConnected: Flow<Boolean>
+    val emailAddress: Flow<String?>
+    val lastSyncTime: Flow<Long>
+    val syncStatus: Flow<SyncStatus>
+
+    // Connection actions
+    suspend fun connect(credentials: EmailCredentials): Boolean
+    suspend fun disconnect()
+    suspend fun refreshStatus()
+
+    // Sync actions
+    suspend fun syncEmails(daysBack: Int = 7): EmailSyncResult
+
+    // Credential management
+    data class EmailCredentials(
+        val appPassword: String,  // App-specific password, never stored raw
+        val emailAddress: String,
+        val provider: String      // e.g., "gmail", "outlook"
+    )
+
+    sealed class SyncStatus {
+        object Idle : SyncStatus()
+        object Syncing : SyncStatus()
+        data class Success(val messagesFetched: Int, val transactionsInserted: Int, val duplicatesSkipped: Int) : SyncStatus()
+        data class Failure(val error: String) : SyncStatus()
+    }
+
+    sealed class EmailSyncResult {
+        object Idle : EmailSyncResult()
+        data class Success(val messagesFetched: Int, val transactionsInserted: Int, val duplicatesSkipped: Int) : EmailSyncResult()
+        data class Failure(val error: String) : EmailSyncResult()
+    }
+}
+```
+
 ---
 
 ## Use Cases
@@ -561,6 +600,33 @@ class ObserveInsights @Inject constructor(
 
 ---
 
+### EmailSyncUseCases
+```kotlin
+### FetchEmails
+class FetchEmails @Inject constructor(
+    private val emailAccountRepository: EmailAccountRepository
+) {
+    operator fun invoke(daysBack: Int = 7): EmailAccountRepository.EmailSyncResult
+    fun invoke(force: Boolean): EmailAccountRepository.EmailSyncResult
+    // Fetches emails from allowlisted senders since last sync,
+    // parses UPI transactions, inserts deduplicated into DB.
+}
+
+### ObserveEmailInsights
+@Singleton
+class ObserveEmailInsights @Inject constructor(
+    private val emailAccountRepository: EmailAccountRepository,
+    private val transactionRepository: TransactionRepository
+) {
+    operator fun invoke(): Flow<List<Insight>>
+    // Returns insights specific to email-sourced transactions:
+    // - spending spikes from email-captured transactions
+    // - budget warnings for email-identified categories
+    // - recurring payment detection from email patterns
+}
+```
+```
+
 ### ExportTransactions
 ```kotlin
 class ExportTransactions @Inject constructor(
@@ -578,6 +644,33 @@ class ExportTransactions @Inject constructor(
 **CSV Format:** `Date,Amount (₹),Type,Category,Account,Notes,UPI Reference,Source`
 
 ---
+
+### EmailSyncUseCases
+```kotlin
+### FetchEmails
+class FetchEmails @Inject constructor(
+    private val emailAccountRepository: EmailAccountRepository
+) {
+    operator fun invoke(daysBack: Int = 7): EmailAccountRepository.EmailSyncResult
+    fun invoke(force: Boolean): EmailAccountRepository.EmailSyncResult
+    // Fetches emails from allowlisted senders since last sync,
+    // parses UPI transactions, inserts deduplicated into DB.
+}
+
+### ObserveEmailInsights
+@Singleton
+class ObserveEmailInsights @Inject constructor(
+    private val emailAccountRepository: EmailAccountRepository,
+    private val transactionRepository: TransactionRepository
+) {
+    operator fun invoke(): Flow<List<Insight>>
+    // Returns insights specific to email-sourced transactions:
+    // - spending spikes from email-captured transactions
+    // - budget warnings for email-identified categories
+    // - recurring payment detection from email patterns
+}
+```
+```
 
 ### ImportTransactions
 ```kotlin
@@ -826,6 +919,26 @@ All DAOs expose Flow-based queries for reactive UI:
 ### UI
 - `SpendLimitCard` on Home (current month only).
 - `SavingsTipsScreen` at route `savings_tips`, opened from Home and Settings.
+
+---
+
+## Email Connect & Review Queue
+
+### Models
+- `ReviewItem` — `id`, `merchantRaw`, `merchantClean`, `amountPaise` (Long paise), `isExpense`, `timestamp`, `source` (`"EMAIL"`), `paymentApp`, `accountLast4`, `upiRefNo`, `categoryId`, `note`, `confidence`, `rawSubject`. Helper: `toTransaction()`.
+
+### Repository Interfaces
+- `com.user.ledgerly.imap.EmailAccountRepository` — `isConnected`, `emailAddress`, `provider`, `lastSyncTime`, `syncStatus`, `connect(...)`, `disconnect()`, `saveCredentials(...)`, `clearCredentials()`, `hasStoredCredentials()`, `syncEmails(daysBack)`.
+- `com.user.ledgerly.domain.enums.ReviewQueueRepository` — `observePending()`, `observePendingCount()`, `getById(id)`, `enqueue(item)`, `update(item)`, `remove(id)`, `restore(item)`.
+
+### Use Cases
+- `ObserveReviewQueue` — `invoke(): Flow<List<ReviewItem>>`, `observeCount(): Flow<Int>`.
+- `ApproveReviewItem` — `invoke(id)` and `invokeWithEdits(id, editedTransaction)` insert into `TransactionRepository` and remove from queue.
+- `IgnoreReviewItem` — `@Singleton` with `invoke(id)`, `undo()`, `clearUndo()`, and `ignoredItem: StateFlow<ReviewItem?>`.
+- `EmailValidation` — pure validation (`validateEmail`, `validateAppPassword`, `normalizeAppPassword`).
+
+### Fake Bindings
+- `FakeEmailAccountRepository` and `FakeReviewQueueRepository` are bound in `di/RepositorySelectorModule.kt`.
 
 ---
 
