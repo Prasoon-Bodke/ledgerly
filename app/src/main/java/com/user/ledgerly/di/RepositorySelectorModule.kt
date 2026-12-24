@@ -12,6 +12,8 @@ import com.user.ledgerly.data.fake.FakeAppLockManager
 import com.user.ledgerly.data.fake.FakeBudgetRepository
 import com.user.ledgerly.data.fake.FakeCaptureRepository
 import com.user.ledgerly.data.fake.FakeCategoryRepository
+import com.user.ledgerly.data.fake.FakeEmailAccountRepository
+import com.user.ledgerly.data.fake.FakeReviewQueueRepository
 import com.user.ledgerly.data.fake.FakeSettingsRepository
 import com.user.ledgerly.data.fake.FakeTransactionRepository
 import com.user.ledgerly.data.repository.AccountRepository
@@ -27,8 +29,10 @@ import com.user.ledgerly.domain.enums.BudgetRepository
 import com.user.ledgerly.domain.enums.CaptureRepository
 import com.user.ledgerly.domain.enums.CategoryRepository
 import com.user.ledgerly.domain.enums.MerchantRuleRepository
+import com.user.ledgerly.domain.enums.ReviewQueueRepository
 import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.domain.enums.TransactionRepository
+import com.user.ledgerly.imap.EmailAccountRepository
 import com.user.ledgerly.parser.ParserManager
 import dagger.Module
 import dagger.Provides
@@ -157,4 +161,12 @@ object RepositorySelectorModule {
     fun provideCsvMappingDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
         return context.csvMappingPrefs
     }
+
+    @Provides
+    @Singleton
+    fun provideEmailAccountRepository(): EmailAccountRepository = FakeEmailAccountRepository()
+
+    @Provides
+    @Singleton
+    fun provideReviewQueueRepository(): ReviewQueueRepository = FakeReviewQueueRepository()
 }
