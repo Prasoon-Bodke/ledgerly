@@ -56,11 +56,13 @@ class SettingsScreenTest {
         composeTestRule.onNodeWithTag("switch_app_lock").performClick()
         assertTrue(state.isAppLockEnabled)
 
-        // Auto-capture section & Notification access row
+        // Auto-capture section & Notification access / Email rows
         composeTestRule.onNodeWithText("Auto-capture").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Not granted • Tap to enable").assertIsDisplayed()
         composeTestRule.onNodeWithTag("row_notification_access").performScrollTo().performClick()
         assertTrue(notificationSettingsOpened)
+        composeTestRule.onNodeWithTag("row_email_connect").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("row_review_queue").performScrollTo().assertIsDisplayed()
 
         // Battery optimization help dialog
         composeTestRule.onNodeWithTag("row_battery_optimization_help").performScrollTo().performClick()
