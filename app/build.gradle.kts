@@ -159,6 +159,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutinesVersion")
 
+    // JavaMail for IMAP email capture (read-only, no attachments)
+    implementation("javax.mail:mail:1.6.4")
+
     // Testing
     testImplementation("junit:junit:$junitVersion")
     testImplementation(kotlin("test"))

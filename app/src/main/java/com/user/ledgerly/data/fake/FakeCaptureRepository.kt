@@ -12,14 +12,17 @@ import javax.inject.Singleton
 
 @Singleton
 class FakeCaptureRepository @Inject constructor() : CaptureRepository {
+    // Fake implementations use default/idle states
 
     private val _smsPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
     private val _notificationPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
     private val _contactsPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
     private val _isSmsCaptureActive = MutableStateFlow(false)
     private val _isNotificationCaptureActive = MutableStateFlow(false)
+    private val _isImapCaptureActive = MutableStateFlow(false)
     private val _lastCaptureTime = MutableStateFlow(0L)
     private val _lastInboxScanTime = MutableStateFlow(0L)
+    private val _lastEmailSyncTime = MutableStateFlow(0L)
     private val _inboxScanProgress = MutableStateFlow(0)
 
     override val smsPermissionStatus: Flow<PermissionStatus> = _smsPermissionStatus.asStateFlow()
@@ -27,8 +30,10 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
     override val contactsPermissionStatus: Flow<PermissionStatus> = _contactsPermissionStatus.asStateFlow()
     override val isSmsCaptureActive: Flow<Boolean> = _isSmsCaptureActive.asStateFlow()
     override val isNotificationCaptureActive: Flow<Boolean> = _isNotificationCaptureActive.asStateFlow()
+    override val isImapCaptureActive: Flow<Boolean> = _isImapCaptureActive.asStateFlow()
     override val lastCaptureTime: Flow<Long> = _lastCaptureTime.asStateFlow()
     override val lastInboxScanTime: Flow<Long> = _lastInboxScanTime.asStateFlow()
+    override val lastEmailSyncTime: Flow<Long> = _lastEmailSyncTime.asStateFlow()
     override val inboxScanProgress: Flow<Int> = _inboxScanProgress.asStateFlow()
 
     override suspend fun requestSmsPermission(): Boolean {
@@ -86,5 +91,16 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
             duplicatesSkipped = 2,
             errors = emptyList()
         )
+    }
+
+    override suspend fun startImapCapture() {
+        delay(100)
+        _isImapCaptureActive.value = true
+        _lastEmailSyncTime.value = System.currentTimeMillis()
+    }
+
+    override suspend fun stopImapCapture() {
+        delay(100)
+        _isImapCaptureActive.value = false
     }
 }

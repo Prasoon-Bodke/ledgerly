@@ -16,6 +16,7 @@ import com.user.ledgerly.domain.enums.InboxScanResult
 import com.user.ledgerly.domain.enums.PermissionStatus
 import com.user.ledgerly.domain.model.Transaction
 import com.user.ledgerly.domain.model.TransactionType
+import com.user.ledgerly.imap.ImapManager
 import com.user.ledgerly.parser.ParsedTransaction
 import com.user.ledgerly.parser.ParserManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -32,7 +33,8 @@ import javax.inject.Singleton
 class RealCaptureRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val parserManager: ParserManager,
-    private val transactionRepository: TransactionRepositoryImpl
+    private val transactionRepository: TransactionRepositoryImpl,
+    @Inject private val imapManager: ImapManager
 ) : CaptureRepository, LifecycleEventObserver {
 
     private val _smsPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
@@ -40,8 +42,11 @@ class RealCaptureRepository @Inject constructor(
     private val _contactsPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
     private val _isSmsCaptureActive = MutableStateFlow(false)
     private val _isNotificationCaptureActive = MutableStateFlow(false)
+    private val _isImapCaptureActive = MutableStateFlow(false)
+    private val _isConnected = MutableStateFlow(false)
     private val _lastCaptureTime = MutableStateFlow(0L)
     private val _lastInboxScanTime = MutableStateFlow(0L)
+    private val _lastEmailSyncTime = MutableStateFlow(0L)
     private val _inboxScanProgress = MutableStateFlow(0)
 
     override val smsPermissionStatus = _smsPermissionStatus.asStateFlow()
@@ -49,12 +54,18 @@ class RealCaptureRepository @Inject constructor(
     override val contactsPermissionStatus = _contactsPermissionStatus.asStateFlow()
     override val isSmsCaptureActive = _isSmsCaptureActive.asStateFlow()
     override val isNotificationCaptureActive = _isNotificationCaptureActive.asStateFlow()
+    override val isImapCaptureActive = _isImapCaptureActive.asStateFlow()
+    override val isConnected = _isConnected.asStateFlow()  // Added
     override val lastCaptureTime = _lastCaptureTime.asStateFlow()
     override val lastInboxScanTime = _lastInboxScanTime.asStateFlow()
+    override val lastEmailSyncTime = _lastEmailSyncTime.asStateFlow()
     override val inboxScanProgress = _inboxScanProgress.asStateFlow()
 
     init {
-        CoroutineScope(Dispatchers.IO).launch { refreshPermissionStatus() }
+        CoroutineScope(Dispatchers.IO).launch {
+            // Periodically check IMAP connection status
+            refreshImapConnectionStatus()
+        }
     }
 
     override suspend fun requestSmsPermission(): Boolean {
@@ -90,9 +101,32 @@ class RealCaptureRepository @Inject constructor(
         _isNotificationCaptureActive.value = false
     }
 
+    override suspend fun startImapCapture() {
+        if (!_isConnected) {
+            // Need to prompt user for credentials first
+            return
+        }
+        _isImapCaptureActive.value = true
+        _lastEmailSyncTime.value = System.currentTimeMillis()
+    }
+
+    override suspend fun stopImapCapture() {
+        _isImapCaptureActive.value = false
+        imapManager.stopCapture()
+    }
+
     override suspend fun refreshPermissionStatus() {
         withContext(Dispatchers.IO) {
             _smsPermissionStatus.value = checkSmsPermission()
+        }
+    }
+
+    override suspend fun refreshImapConnectionStatus() {
+        withContext(Dispatchers.IO) {
+            // Check if IMAP is configured and connected
+            // In production, this would check Keystore for stored credentials
+            // For now, mark as not connected by default
+            _isConnected.value = false
         }
     }
 
@@ -153,6 +187,38 @@ class RealCaptureRepository @Inject constructor(
                 duplicatesSkipped = duplicatesSkipped,
                 errors = errors
             )
+        }
+    }
+
+    /**
+     * Sync emails via IMAP - delegates to ImapManager.
+     * Fetches emails since last sync, parses UPI transactions, deduplicates.
+     */
+    suspend fun syncEmails(daysBack: Int = 7): CaptureRepository.EmailSyncResult {
+        return withContext(Dispatchers.IO) {
+            imapManager.syncEmails(daysBack).let { result ->
+                // Update sync state
+                _lastEmailSyncTime.value = System.currentTimeMillis()
+                when (result) {
+                    is CaptureRepository.EmailSyncResult.Success -> {
+                        _syncStatus.value = CaptureRepository.SyncStatus.Success(
+                            messagesFetched = result.messagesFetched,
+                            transactionsInserted = result.transactionsInserted,
+                            duplicatesSkipped = result.duplicatesSkipped
+                        )
+                        CaptureRepository.EmailSyncResult.Success(
+                            messagesFetched = result.messagesFetched,
+                            transactionsInserted = result.transactionsInserted,
+                            duplicatesSkipped = result.duplicatesSkipped
+                        )
+                    }
+                    is CaptureRepository.EmailSyncResult.Failure -> {
+                        _syncStatus.value = CaptureRepository.SyncStatus.Failure(result.error)
+                        CaptureRepository.EmailSyncResult.Failure(result.error)
+                    }
+                    else -> result
+                }
+            }
         }
     }
 

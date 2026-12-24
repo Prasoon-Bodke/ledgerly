@@ -68,6 +68,10 @@ object ParserModule {
 
     @Provides
     @Singleton
+    fun provideImapParser(): ImapParser = ImapParser()
+
+    @Provides
+    @Singleton
     fun provideParserManager(
         hdfc: HdfcParser,
         icici: IciciParser,
@@ -77,7 +81,8 @@ object ParserModule {
         googlePay: GooglePayParser,
         phonePe: PhonePeParser,
         paytm: PaytmParser,
-        generic: GenericUpiParser
+        generic: GenericUpiParser,
+        imap: ImapParser
     ): ParserManager = ParserManager(hdfc, icici, sbi, axis, kotak, googlePay, phonePe, paytm, generic)
 }
 

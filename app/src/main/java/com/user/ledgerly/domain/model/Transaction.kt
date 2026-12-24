@@ -21,7 +21,7 @@ data class Transaction(
     val accountId: Long? = null,
     val categoryId: Long? = null,
     val notes: String? = null,
-    val source: String = "MANUAL",         // SMS, NOTIFICATION, MANUAL, CSV
+    val source: String = "MANUAL",         // SMS, NOTIFICATION, MANUAL, CSV, EMAIL
     val rawTextHash: String? = null,
     val isExpense: Boolean = true,
     val createdAt: Long = System.currentTimeMillis(),

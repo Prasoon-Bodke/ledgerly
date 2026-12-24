@@ -404,6 +404,18 @@ class FakeCaptureRepositoryTest {
         repository.stopNotificationCapture()
         assertFalse(repository.isNotificationCaptureActive.first())
     }
+
+    @Test
+    fun testStartStopImapCapture() = runBlocking {
+        assertFalse(repository.isImapCaptureActive.first())
+
+        repository.startImapCapture()
+        assertTrue(repository.isImapCaptureActive.first())
+        assertTrue(repository.lastEmailSyncTime.first() > 0)
+
+        repository.stopImapCapture()
+        assertFalse(repository.isImapCaptureActive.first())
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
