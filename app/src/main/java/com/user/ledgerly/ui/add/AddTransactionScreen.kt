@@ -160,8 +160,9 @@ fun AddTransactionScreen(
                     )
                 }
 
+                val isEditingReview = (uiState as? AddTransactionUiState.Content)?.isEditingReviewItem == true
                 Text(
-                    text = "Add transaction",
+                    text = if (isEditingReview) "Edit transaction" else "Add transaction",
                     style = LedgerlyTheme.typography.titleLarge,
                     color = LedgerlyTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -200,7 +201,11 @@ fun AddTransactionScreen(
                                 .testTag("save_transaction_button")
                         ) {
                             Text(
-                                text = if (uiState.isSaving) "Saving..." else "Save",
+                                text = when {
+                                    uiState.isSaving -> "Saving..."
+                                    uiState.isEditingReviewItem -> "Save & approve"
+                                    else -> "Save"
+                                },
                                 style = LedgerlyTheme.typography.labelLarge
                             )
                         }

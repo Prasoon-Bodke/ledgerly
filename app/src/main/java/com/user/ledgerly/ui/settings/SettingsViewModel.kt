@@ -7,6 +7,8 @@ import com.user.ledgerly.domain.enums.MerchantRuleRepository
 import com.user.ledgerly.domain.enums.PermissionStatus
 import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.domain.model.MerchantRule
+import com.user.ledgerly.domain.usecase.ObserveReviewQueue
+import com.user.ledgerly.imap.EmailAccountRepository
 import com.user.ledgerly.ui.lock.AppLockCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,7 +31,10 @@ sealed interface SettingsUiState {
         val isNotificationAccessGranted: Boolean,
         val smsPermissionStatus: PermissionStatus,
         val defaultMonthlyBudgetPaise: Long,
-        val ruleCount: Int
+        val ruleCount: Int,
+        val isEmailConnected: Boolean = false,
+        val connectedEmail: String? = null,
+        val pendingReviewCount: Int = 0
     ) : SettingsUiState
 }
 
@@ -38,8 +43,15 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val captureRepository: CaptureRepository,
     merchantRuleRepository: MerchantRuleRepository,
-    private val appLockCoordinator: AppLockCoordinator
+    private val appLockCoordinator: AppLockCoordinator,
+    emailAccountRepository: EmailAccountRepository,
+    observeReviewQueue: ObserveReviewQueue
 ) : ViewModel() {
+
+    private val emailStatusFlow = combine(
+        emailAccountRepository.isConnected,
+        emailAccountRepository.emailAddress
+    ) { connected, email -> connected to email }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.selectedTheme,
@@ -49,9 +61,10 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.isNotificationPermissionGranted,
         captureRepository.smsPermissionStatus,
         settingsRepository.defaultMonthlyBudgetPaise,
-        merchantRuleRepository.getAllActive()
+        merchantRuleRepository.getAllActive(),
+        emailStatusFlow,
+        observeReviewQueue.observeCount()
     ) { values ->
-        @Suppress("UNCHECKED_CAST")
         val theme = values[0] as Int
         val appLockEnabled = values[1] as Boolean
         val biometricEnabled = values[2] as Boolean
@@ -61,6 +74,9 @@ class SettingsViewModel @Inject constructor(
         val budgetPaise = values[6] as Long
         @Suppress("UNCHECKED_CAST")
         val rules = values[7] as List<MerchantRule>
+        @Suppress("UNCHECKED_CAST")
+        val emailStatus = values[8] as Pair<Boolean, String?>
+        val pendingReviewCount = values[9] as Int
 
         SettingsUiState.Content(
             selectedTheme = theme,
@@ -70,7 +86,10 @@ class SettingsViewModel @Inject constructor(
             isNotificationAccessGranted = notifGranted,
             smsPermissionStatus = smsStatus,
             defaultMonthlyBudgetPaise = budgetPaise,
-            ruleCount = rules.size
+            ruleCount = rules.size,
+            isEmailConnected = emailStatus.first,
+            connectedEmail = emailStatus.second,
+            pendingReviewCount = pendingReviewCount
         ) as SettingsUiState
     }
         .catch { throwable ->

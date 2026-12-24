@@ -25,9 +25,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
@@ -82,6 +84,8 @@ fun SettingsRoute(
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToImportExport: () -> Unit = {},
     onNavigateToSavingsTips: () -> Unit = {},
+    onNavigateToConnectEmail: () -> Unit = {},
+    onNavigateToReviewQueue: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -137,6 +141,8 @@ fun SettingsRoute(
         onNavigateToBudgets = onNavigateToBudgets,
         onNavigateToImportExport = onNavigateToImportExport,
         onNavigateToSavingsTips = onNavigateToSavingsTips,
+        onNavigateToConnectEmail = onNavigateToConnectEmail,
+        onNavigateToReviewQueue = onNavigateToReviewQueue,
         onToggleAppLock = viewModel::onToggleAppLock,
         onToggleBiometricUnlock = viewModel::onToggleBiometricUnlock,
         onToggleSmsCapture = { enabled ->
@@ -195,6 +201,8 @@ fun SettingsScreen(
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToImportExport: () -> Unit = {},
     onNavigateToSavingsTips: () -> Unit = {},
+    onNavigateToConnectEmail: () -> Unit = {},
+    onNavigateToReviewQueue: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {},
     onToggleBiometricUnlock: (Boolean) -> Unit = {},
     onToggleSmsCapture: (Boolean) -> Unit = {},
@@ -348,6 +356,42 @@ fun SettingsScreen(
                                 },
                                 onClick = onOpenNotificationAccess,
                                 testTag = "row_notification_access"
+                            )
+                            SectionDivider()
+                            SettingsStatusRow(
+                                icon = Icons.Outlined.Email,
+                                title = "Email",
+                                statusText = if (uiState.isEmailConnected && !uiState.connectedEmail.isNullOrBlank()) {
+                                    "Connected • ${uiState.connectedEmail}"
+                                } else if (uiState.isEmailConnected) {
+                                    "Connected"
+                                } else {
+                                    "Not connected • Tap to link"
+                                },
+                                statusColor = if (uiState.isEmailConnected) {
+                                    LedgerlyTheme.colors.credit
+                                } else {
+                                    LedgerlyTheme.colorScheme.onSurfaceVariant
+                                },
+                                onClick = onNavigateToConnectEmail,
+                                testTag = "row_email_connect"
+                            )
+                            SectionDivider()
+                            SettingsStatusRow(
+                                icon = Icons.Outlined.MarkEmailUnread,
+                                title = "Review queue",
+                                statusText = if (uiState.pendingReviewCount > 0) {
+                                    "${uiState.pendingReviewCount} pending"
+                                } else {
+                                    "All caught up"
+                                },
+                                statusColor = if (uiState.pendingReviewCount > 0) {
+                                    LedgerlyTheme.colors.warning
+                                } else {
+                                    LedgerlyTheme.colorScheme.onSurfaceVariant
+                                },
+                                onClick = onNavigateToReviewQueue,
+                                testTag = "row_review_queue"
                             )
                             SectionDivider()
                             SettingsStatusRow(

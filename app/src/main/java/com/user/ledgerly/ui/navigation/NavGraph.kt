@@ -28,19 +28,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.ui.add.AddTransactionRoute
 import com.user.ledgerly.ui.analytics.AnalyticsRoute
 import com.user.ledgerly.ui.budgets.BudgetsRoute
+import com.user.ledgerly.ui.email.ConnectEmailRoute
 import com.user.ledgerly.ui.home.HomeRoute
 import com.user.ledgerly.ui.importexport.ImportExportRoute
 import com.user.ledgerly.ui.lock.AppLockCoordinator
 import com.user.ledgerly.ui.lock.LockRoute
 import com.user.ledgerly.ui.onboarding.OnboardingRoute
+import com.user.ledgerly.ui.review.ReviewQueueRoute
 import com.user.ledgerly.ui.rules.CategoriesAndRulesRoute
 import com.user.ledgerly.ui.savings.SavingsTipsRoute
 import com.user.ledgerly.ui.settings.SettingsRoute
@@ -65,11 +69,14 @@ enum class LedgerlyTab(
 }
 
 private const val ADD_TRANSACTION_ROUTE = "add_transaction"
+private const val ADD_TRANSACTION_REVIEW_ROUTE = "add_transaction?reviewItemId={reviewItemId}"
 private const val ONBOARDING_ROUTE = "onboarding"
 private const val CATEGORIES_AND_RULES_ROUTE = "categories_and_rules"
 private const val BUDGETS_ROUTE = "budgets"
 private const val IMPORT_EXPORT_ROUTE = "import_export"
 private const val SAVINGS_TIPS_ROUTE = "savings_tips"
+private const val CONNECT_EMAIL_ROUTE = "connect_email"
+private const val REVIEW_QUEUE_ROUTE = "review_queue"
 
 @HiltViewModel
 class AppNavViewModel @Inject constructor(
@@ -115,11 +122,14 @@ fun AppNavHost(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val hideBottomBar = currentDestination?.route == ADD_TRANSACTION_ROUTE ||
+        currentDestination?.route == ADD_TRANSACTION_REVIEW_ROUTE ||
         currentDestination?.route == ONBOARDING_ROUTE ||
         currentDestination?.route == CATEGORIES_AND_RULES_ROUTE ||
         currentDestination?.route == BUDGETS_ROUTE ||
         currentDestination?.route == IMPORT_EXPORT_ROUTE ||
-        currentDestination?.route == SAVINGS_TIPS_ROUTE
+        currentDestination?.route == SAVINGS_TIPS_ROUTE ||
+        currentDestination?.route == CONNECT_EMAIL_ROUTE ||
+        currentDestination?.route == REVIEW_QUEUE_ROUTE
     val showFab = currentDestination?.route == LedgerlyTab.Home.route ||
         currentDestination?.route == LedgerlyTab.Transactions.route
 
@@ -218,6 +228,12 @@ fun AppNavHost(
                     },
                     onNavigateToSavingsTips = {
                         navController.navigate(SAVINGS_TIPS_ROUTE)
+                    },
+                    onNavigateToConnectEmail = {
+                        navController.navigate(CONNECT_EMAIL_ROUTE)
+                    },
+                    onNavigateToReviewQueue = {
+                        navController.navigate(REVIEW_QUEUE_ROUTE)
                     }
                 )
             }
@@ -228,9 +244,35 @@ fun AppNavHost(
                     }
                 )
             }
+            composable(
+                route = ADD_TRANSACTION_REVIEW_ROUTE,
+                arguments = listOf(
+                    navArgument("reviewItemId") {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    }
+                )
+            ) {
+                AddTransactionRoute(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
             composable(ADD_TRANSACTION_ROUTE) {
                 AddTransactionRoute(
                     onNavigateBack = { navController.popBackStack() }
+                )
+            }
+            composable(CONNECT_EMAIL_ROUTE) {
+                ConnectEmailRoute(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+            composable(REVIEW_QUEUE_ROUTE) {
+                ReviewQueueRoute(
+                    onNavigateBack = { navController.popBackStack() },
+                    onEditReviewItem = { itemId ->
+                        navController.navigate("add_transaction?reviewItemId=$itemId")
+                    }
                 )
             }
             composable(LedgerlyTab.Analytics.route) {
@@ -249,6 +291,12 @@ fun AppNavHost(
                     },
                     onNavigateToSavingsTips = {
                         navController.navigate(SAVINGS_TIPS_ROUTE)
+                    },
+                    onNavigateToConnectEmail = {
+                        navController.navigate(CONNECT_EMAIL_ROUTE)
+                    },
+                    onNavigateToReviewQueue = {
+                        navController.navigate(REVIEW_QUEUE_ROUTE)
                     }
                 )
             }

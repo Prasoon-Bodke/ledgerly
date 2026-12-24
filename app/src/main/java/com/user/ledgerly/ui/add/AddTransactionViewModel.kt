@@ -1,12 +1,15 @@
 package com.user.ledgerly.ui.add
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.user.ledgerly.domain.enums.CategoryRepository
+import com.user.ledgerly.domain.enums.ReviewQueueRepository
 import com.user.ledgerly.domain.model.Category
 import com.user.ledgerly.domain.model.Transaction
 import com.user.ledgerly.domain.model.TransactionType
 import com.user.ledgerly.domain.usecase.AddTransaction
+import com.user.ledgerly.domain.usecase.ApproveReviewItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,7 +34,8 @@ sealed interface AddTransactionUiState {
         val amountError: String? = null,
         val saveError: String? = null,
         val isSaving: Boolean = false,
-        val isSaved: Boolean = false
+        val isSaved: Boolean = false,
+        val isEditingReviewItem: Boolean = false
     ) : AddTransactionUiState
 
     companion object {
@@ -42,8 +46,14 @@ sealed interface AddTransactionUiState {
 @HiltViewModel
 class AddTransactionViewModel @Inject constructor(
     private val addTransaction: AddTransaction,
-    private val categoryRepository: CategoryRepository
+    private val categoryRepository: CategoryRepository,
+    private val reviewQueueRepository: ReviewQueueRepository,
+    private val approveReviewItem: ApproveReviewItem,
+    savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+
+    private val reviewItemId: Long? = savedStateHandle.get<Long>("reviewItemId")
+        ?.takeIf { it > 0L }
 
     private val _uiState = MutableStateFlow<AddTransactionUiState>(AddTransactionUiState.Loading)
     val uiState: StateFlow<AddTransactionUiState> = _uiState.asStateFlow()
@@ -55,6 +65,7 @@ class AddTransactionViewModel @Inject constructor(
     private fun loadCategories() {
         viewModelScope.launch {
             categoryRepository.initializeDefaults()
+            val reviewItem = reviewItemId?.let { reviewQueueRepository.getById(it) }
             categoryRepository.observeAll()
                 .catch { throwable ->
                     _uiState.value = AddTransactionUiState.Error(
@@ -68,6 +79,29 @@ class AddTransactionViewModel @Inject constructor(
                             categories = categories,
                             selectedCategoryId = current.selectedCategoryId
                                 ?: categories.firstOrNull()?.id
+                        )
+                    } else if (reviewItem != null) {
+                        val rupees = reviewItem.amountPaise / 100
+                        val paise = (reviewItem.amountPaise % 100).toInt()
+                        val amountText = if (paise == 0) {
+                            rupees.toString()
+                        } else {
+                            "$rupees.${paise.toString().padStart(2, '0')}"
+                        }
+                        val matchedApp = AddTransactionUiState.DEFAULT_PAYMENT_APPS.firstOrNull {
+                            it.equals(reviewItem.paymentApp, ignoreCase = true)
+                        } ?: AddTransactionUiState.DEFAULT_PAYMENT_APPS.first()
+                        _uiState.value = AddTransactionUiState.Content(
+                            isExpense = reviewItem.isExpense,
+                            amountInput = amountText,
+                            merchantInput = reviewItem.displayMerchant,
+                            categories = categories,
+                            selectedCategoryId = reviewItem.categoryId
+                                ?: categories.firstOrNull()?.id,
+                            timestampMillis = reviewItem.timestamp,
+                            paymentApp = matchedApp,
+                            noteInput = reviewItem.note.orEmpty(),
+                            isEditingReviewItem = true
                         )
                     } else {
                         _uiState.value = AddTransactionUiState.Content(
@@ -152,12 +186,24 @@ class AddTransactionViewModel @Inject constructor(
         updateContent { it.copy(isSaving = true, saveError = null) }
 
         viewModelScope.launch {
-            when (val result = addTransaction(transaction)) {
-                is AddTransaction.Result.Success -> {
-                    updateContent { it.copy(isSaving = false, isSaved = true) }
+            val editId = reviewItemId
+            if (editId != null) {
+                when (val result = approveReviewItem.invokeWithEdits(editId, transaction)) {
+                    is ApproveReviewItem.Result.Success -> {
+                        updateContent { it.copy(isSaving = false, isSaved = true) }
+                    }
+                    is ApproveReviewItem.Result.Failure -> {
+                        updateContent { it.copy(isSaving = false, saveError = result.error) }
+                    }
                 }
-                is AddTransaction.Result.Failure -> {
-                    updateContent { it.copy(isSaving = false, saveError = result.error) }
+            } else {
+                when (val result = addTransaction(transaction)) {
+                    is AddTransaction.Result.Success -> {
+                        updateContent { it.copy(isSaving = false, isSaved = true) }
+                    }
+                    is AddTransaction.Result.Failure -> {
+                        updateContent { it.copy(isSaving = false, saveError = result.error) }
+                    }
                 }
             }
         }
