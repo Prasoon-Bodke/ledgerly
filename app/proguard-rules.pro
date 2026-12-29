@@ -161,6 +161,21 @@
 # Keep Categorizer classes
 -keep class com.user.ledgerly.categorizer.** { *; }
 
+# Keep IMAP and JavaMail / Activation classes for release builds
+-keep class com.user.ledgerly.imap.** { *; }
+-keep class javax.mail.** { *; }
+-keep class com.sun.mail.** { *; }
+-keep class javax.activation.** { *; }
+-keep class com.sun.activation.** { *; }
+-keep class org.apache.harmony.awt.** { *; }
+-dontwarn javax.mail.**
+-dontwarn com.sun.mail.**
+-dontwarn javax.activation.**
+-dontwarn com.sun.activation.**
+-dontwarn org.apache.harmony.awt.**
+-dontwarn java.awt.**
+-dontwarn javax.security.**
+
 # Keep Crypto utilities (if any)
 -keep class com.user.ledgerly.util.** { *; }
 
