@@ -18,12 +18,13 @@ class FakeSettingsRepository @Inject constructor() : SettingsRepository {
     private val _selectedTheme = MutableStateFlow(0) // 0=system, 1=light, 2=dark
     private val _selectedCurrency = MutableStateFlow("INR")
     private val _selectedLanguage = MutableStateFlow("en")
-    private val _defaultMonthlyBudgetPaise = MutableStateFlow(3000000L) // ₹30,000
+    private val _defaultMonthlyBudgetPaise = MutableStateFlow(0L) // Unset until user configures a manual limit
     private val _savingsCutPercent = MutableStateFlow(10)
     private val _spendingLimitMonths = MutableStateFlow(3)
     private val _spendingLimitOverridePaise = MutableStateFlow(0L)
     private val _dailySummaryEnabled = MutableStateFlow(true)
     private val _budgetAlertEnabled = MutableStateFlow(true)
+    private val _warnThresholdPercent = MutableStateFlow(80)
     private val _weeklyReportEnabled = MutableStateFlow(false)
     private val _isOnboardingCompleted = MutableStateFlow(false)
 
@@ -40,6 +41,7 @@ class FakeSettingsRepository @Inject constructor() : SettingsRepository {
     override val spendingLimitOverridePaise: Flow<Long> = _spendingLimitOverridePaise.asStateFlow()
     override val dailySummaryEnabled: Flow<Boolean> = _dailySummaryEnabled.asStateFlow()
     override val budgetAlertEnabled: Flow<Boolean> = _budgetAlertEnabled.asStateFlow()
+    override val warnThresholdPercent: Flow<Int> = _warnThresholdPercent.asStateFlow()
     override val weeklyReportEnabled: Flow<Boolean> = _weeklyReportEnabled.asStateFlow()
     override val isOnboardingCompleted: Flow<Boolean> = _isOnboardingCompleted.asStateFlow()
 
@@ -106,6 +108,11 @@ class FakeSettingsRepository @Inject constructor() : SettingsRepository {
     override suspend fun setBudgetAlertEnabled(enabled: Boolean) {
         delay(10)
         _budgetAlertEnabled.value = enabled
+    }
+
+    override suspend fun setWarnThresholdPercent(percent: Int) {
+        delay(10)
+        _warnThresholdPercent.value = percent.coerceIn(50, 95)
     }
 
     override suspend fun setWeeklyReportEnabled(enabled: Boolean) {

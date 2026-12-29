@@ -48,11 +48,7 @@ object SpendLimitCalculator {
 
         val daysInMonth = today.lengthOfMonth()
         val baselineMonthly = baselineDaily * daysInMonth
-        val limit = if (manualLimitPaise > 0L) {
-            manualLimitPaise
-        } else {
-            baselineMonthly * (100 - cut) / 100
-        }
+        val limit = if (manualLimitPaise > 0L) manualLimitPaise else 0L
 
         val spent = currentExpenses.sumOf { it.amountPaise }
         val todaySpent = currentExpenses
@@ -64,10 +60,8 @@ object SpendLimitCalculator {
         val projected = currentDailyAverage * daysInMonth
         val daysRemaining = daysInMonth - today.dayOfMonth + 1
 
-        val dataDays = baselineExpenses.map { it.localDate() }.distinct().size
-        val isReady = baselineExpenses.size >= SpendLimit.MIN_TRANSACTIONS &&
-            dataDays >= SpendLimit.MIN_DATA_DAYS &&
-            limit > 0L
+        // Only ready when the user has explicitly set a manual monthly limit.
+        val isReady = manualLimitPaise > 0L
 
         return SpendLimit(
             baselineMonthlyPaise = baselineMonthly,

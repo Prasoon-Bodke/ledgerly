@@ -23,6 +23,8 @@ interface SettingsRepository {
     // Notifications
     val dailySummaryEnabled: Flow<Boolean>
     val budgetAlertEnabled: Flow<Boolean>
+    val budgetAlertsEnabled: Flow<Boolean> get() = budgetAlertEnabled
+    val warnThresholdPercent: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(80)
     val weeklyReportEnabled: Flow<Boolean>
 
     // Onboarding
@@ -42,6 +44,8 @@ interface SettingsRepository {
     suspend fun setSpendingLimitOverride(limitPaise: Long)
     suspend fun setDailySummaryEnabled(enabled: Boolean)
     suspend fun setBudgetAlertEnabled(enabled: Boolean)
+    suspend fun setBudgetAlertsEnabled(enabled: Boolean) { setBudgetAlertEnabled(enabled) }
+    suspend fun setWarnThresholdPercent(percent: Int) {}
     suspend fun setWeeklyReportEnabled(enabled: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean)
 }

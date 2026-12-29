@@ -18,6 +18,7 @@ class FakeBudgetRepository @Inject constructor(
 
     private val idGenerator = java.util.concurrent.atomic.AtomicLong(1000)
     private val _budgets = MutableStateFlow<MutableMap<Long, Budget>>(mutableMapOf())
+    private val _monthlyLimitPaise = MutableStateFlow<Long?>(null)
 
     val budgetsFlow: Flow<List<Budget>> = _budgets
         .map { it.values.toList() }
@@ -76,22 +77,7 @@ class FakeBudgetRepository @Inject constructor(
 
     override suspend fun getOrCreateDefaults(month: String): List<Budget> {
         delay(10)
-        val existing = _budgets.value.values.filter { it.month == month }
-        if (existing.isNotEmpty()) return existing.toList()
-
-        val defaults = listOf(
-            Budget(categoryId = 1, month = month, limitPaise = 1500000), // Food: ₹15,000
-            Budget(categoryId = 2, month = month, limitPaise = 500000),  // Transport: ₹5,000
-            Budget(categoryId = 3, month = month, limitPaise = 300000),  // Shopping: ₹3,000
-            Budget(categoryId = 4, month = month, limitPaise = 400000),  // Bills: ₹4,000
-            Budget(categoryId = 5, month = month, limitPaise = 100000),  // Entertainment: ₹1,000
-            Budget(categoryId = 6, month = month, limitPaise = 200000),  // Health: ₹2,000
-            Budget(categoryId = 8, month = month, limitPaise = 800000),  // Groceries: ₹8,000
-            Budget(categoryId = 10, month = month, limitPaise = 200000), // Transfers: ₹2,000
-        )
-
-        val ids = insertAll(defaults)
-        return defaults.mapIndexed { index, budget -> budget.copy(id = ids[index]) }
+        return _budgets.value.values.filter { it.month == month }.toList()
     }
 
     override suspend fun updateSpent(categoryId: Long, month: String, amountPaise: Long): Int {
@@ -117,5 +103,15 @@ class FakeBudgetRepository @Inject constructor(
         delay(10)
         val budgets = _budgets.value.values.filter { it.month == month }
         return budgets.map { BudgetProgress.fromBudget(it) }
+    }
+
+    override fun observeMonthlyLimit(): Flow<Long?> = _monthlyLimitPaise
+
+    override suspend fun setMonthlyLimit(limitPaise: Long) {
+        _monthlyLimitPaise.value = limitPaise.takeIf { it > 0L }
+    }
+
+    override suspend fun clearMonthlyLimit() {
+        _monthlyLimitPaise.value = null
     }
 }

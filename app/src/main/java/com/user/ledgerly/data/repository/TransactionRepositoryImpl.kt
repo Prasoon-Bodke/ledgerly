@@ -77,6 +77,12 @@ class TransactionRepositoryImpl @Inject constructor(
     override suspend fun getByUpiRef(upiRef: String): Transaction? =
         transactionDao.getByUpiRefNo(upiRef).first()?.toDomain()
 
+    suspend fun getBySourceAndSourceId(source: String, sourceId: String): Transaction? =
+        transactionDao.getBySourceAndSourceId(source, sourceId)?.toDomain()
+
+    suspend fun deleteBySource(source: String): Int =
+        transactionDao.deleteBySource(source)
+
     override suspend fun getTotalExpenseInRange(start: Long, end: Long): Long =
         transactionDao.getTotalExpenseInRange(start, end) ?: 0L
 
@@ -84,16 +90,23 @@ class TransactionRepositoryImpl @Inject constructor(
         transactionDao.getTotalIncomeInRange(start, end) ?: 0L
 
     override suspend fun getMonthlySummaries(months: Int): List<MonthSummary> {
-        val expenses = transactionDao.getMonthlyExpenseSummaries(months)
-        val incomeByMonth = transactionDao.getMonthlyIncomeSummaries(months).associateBy { it.month }
-        return expenses.map { expense ->
-            val income = incomeByMonth[expense.month]?.total ?: 0L
+        val expenses = transactionDao.getMonthlyExpenseSummaries(months).associateBy { it.month }
+        val income = transactionDao.getMonthlyIncomeSummaries(months).associateBy { it.month }
+        val allMonths = (expenses.keys + income.keys).sortedDescending().take(months)
+        return allMonths.map { month ->
+            val spentPaise = expenses[month]?.total ?: 0L
+            val receivedPaise = income[month]?.total ?: 0L
             MonthSummary(
-                month = expense.month,
-                totalIncomePaise = income,
-                totalExpensePaise = expense.total,
-                netPaise = income - expense.total,
-                transactionCount = 0
+                month = month,
+                totalIncomePaise = receivedPaise,
+                totalExpensePaise = spentPaise,
+                netPaise = receivedPaise - spentPaise,
+                transactionCount = 0,
+                spentPaise = spentPaise,
+                receivedPaise = receivedPaise,
+                limitPaise = null,
+                remainingPaise = null,
+                usedPercent = null
             )
         }
     }
@@ -263,7 +276,9 @@ private fun TransactionEntity.toDomain(): Transaction = Transaction(
     accountLast4 = accountLast4,
     paymentApp = paymentApp,
     note = note,
-    isRecurring = isRecurring
+    isRecurring = isRecurring,
+    sourceId = sourceId,
+    categoryLockedByUser = categoryLockedByUser
 )
 
 private fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
@@ -279,8 +294,10 @@ private fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     accountLast4 = accountLast4,
     paymentApp = paymentApp,
     source = source,
+    sourceId = sourceId,
     note = note,
     isRecurring = isRecurring,
+    categoryLockedByUser = categoryLockedByUser,
     createdAt = createdAt,
     updatedAt = updatedAt
 )

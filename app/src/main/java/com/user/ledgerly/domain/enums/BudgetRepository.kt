@@ -29,4 +29,13 @@ interface BudgetRepository {
      * Get all budget progress for a month with calculated statuses
      */
     suspend fun getMonthlyBudgetProgress(month: String): List<BudgetProgress>
+
+    /**
+     * Manual monthly spending limit in paise. Emits null when no limit is set.
+     */
+    fun observeMonthlyLimit(): Flow<Long?> = kotlinx.coroutines.flow.flowOf(null)
+
+    suspend fun setMonthlyLimit(limitPaise: Long) {}
+
+    suspend fun clearMonthlyLimit() {}
 }

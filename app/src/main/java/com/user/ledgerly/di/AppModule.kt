@@ -3,6 +3,7 @@ package com.user.ledgerly.di
 import android.content.Context
 import androidx.room.Room
 import com.user.ledgerly.data.db.AppDatabase
+import com.user.ledgerly.imap.ImapParser
 import com.user.ledgerly.parser.*
 import com.user.ledgerly.categorizer.CategorizerEngine
 import com.user.ledgerly.categorizer.DefaultCategorizerEngine
@@ -23,7 +24,14 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "ledgerly_db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4
+            )
+            .fallbackToDestructiveMigration()
+            .build()
     }
 }
 

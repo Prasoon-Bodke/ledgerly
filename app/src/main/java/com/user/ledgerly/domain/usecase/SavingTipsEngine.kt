@@ -114,8 +114,9 @@ object SavingTipsEngine {
     // 3. One merchant takes many payments.
     private fun repeatMerchantTip(current: List<Transaction>): SavingTip? {
         val top = current
+            .filter { isRealMerchant(it.merchantName()) }
             .groupBy { it.merchantName() }
-            .filter { it.value.size >= 4 }
+            .filter { it.value.size >= 3 }
             .maxByOrNull { entry -> entry.value.sumOf { it.amountPaise } }
             ?: return null
 
@@ -129,6 +130,14 @@ object SavingTipsEngine {
             actionLabel = "View payments",
             potentialSavingPaise = total / 4
         )
+    }
+
+    private fun isRealMerchant(name: String): Boolean {
+        val normalized = name.trim().lowercase()
+        return normalized.isNotEmpty() &&
+            normalized != "unknown" &&
+            normalized != "unknown merchant" &&
+            normalized != "unknown sender"
     }
 
     // 4. Many small payments.

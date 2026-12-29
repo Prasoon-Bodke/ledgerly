@@ -31,9 +31,10 @@ class SpendLimitCalculatorTest {
         assertEquals(21, limit.transactionCount)
         assertEquals(21_978L, limit.baselineDailyPaise)
         assertEquals(681_318L, limit.baselineMonthlyPaise)
-        assertEquals(613_186L, limit.limitPaise)
+        // No average-based limit is created automatically; user must set a manual limit
+        assertEquals(0L, limit.limitPaise)
         assertEquals(10, limit.cutPercent)
-        assertTrue(limit.isReady)
+        assertFalse(limit.isReady)
         assertFalse(limit.isManualLimit)
     }
 

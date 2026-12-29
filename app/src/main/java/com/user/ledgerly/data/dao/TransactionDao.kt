@@ -32,6 +32,12 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE upi_ref_no = :upiRefNo")
     fun getByUpiRefNo(upiRefNo: String): Flow<TransactionEntity?>
 
+    @Query("SELECT * FROM transactions WHERE source = :source AND source_id = :sourceId LIMIT 1")
+    suspend fun getBySourceAndSourceId(source: String, sourceId: String): TransactionEntity?
+
+    @Query("DELETE FROM transactions WHERE source = :source")
+    suspend fun deleteBySource(source: String): Int
+
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC LIMIT :limit OFFSET :offset")
     fun getAllPaged(limit: Int, offset: Int): Flow<List<TransactionEntity>>
 

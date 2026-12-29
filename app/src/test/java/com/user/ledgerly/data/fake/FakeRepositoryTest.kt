@@ -284,11 +284,8 @@ class FakeBudgetRepositoryTest {
     fun testGetOrCreateDefaults() = runBlocking {
         val month = "2024-12"
         val budgets = budgetRepo.getOrCreateDefaults(month)
-        assertEquals(8, budgets.size) // 8 default budget categories
-        budgets.forEach { budget ->
-            assertEquals(month, budget.month)
-            assertTrue(budget.limitPaise > 0)
-        }
+        // No seeded default budgets; user sets limits manually
+        assertEquals(0, budgets.size)
     }
 
     @Test
@@ -305,9 +302,9 @@ class FakeBudgetRepositoryTest {
     @Test
     fun testObserveByMonth() = runBlocking {
         val month = "2024-12"
-        budgetRepo.getOrCreateDefaults(month)
+        budgetRepo.insert(com.user.ledgerly.domain.model.Budget(categoryId = 1, month = month, limitPaise = 500000L))
         val budgets = budgetRepo.observeByMonth(month).first()
-        assertEquals(8, budgets.size)
+        assertEquals(1, budgets.size)
     }
 }
 

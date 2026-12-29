@@ -35,7 +35,9 @@ data class Transaction(
     val accountLast4: String? = null,
     val paymentApp: String? = null,
     val note: String? = null,
-    val isRecurring: Boolean = false
+    val isRecurring: Boolean = false,
+    val sourceId: String? = null,          // Stable dedupe ID: SHA-256(sender|smsTimestamp|body)
+    val categoryLockedByUser: Boolean = false
 ) {
     val date: String
         get() = Instant.ofEpochMilli(timestamp).toString()

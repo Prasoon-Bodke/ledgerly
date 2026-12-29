@@ -47,30 +47,17 @@ class BudgetRepositoryTest {
 
     @Test
     fun testGetOrCreateDefaults_creates_budgets_for_month() = runBlocking {
+        // No default budgets are seeded; limits are manual only.
         val budgets = repository.getOrCreateDefaults("2024-12")
-
-        assertEquals(8, budgets.size)
-        assertTrue(budgets.all { it.month == "2024-12" })
-
-        // Verify specific category limits
-        val foodBudget = budgets.find { it.categoryId == 1L }
-        assertNotNull(foodBudget)
-        assertEquals(1500000L, foodBudget!!.limitPaise)  // ₹15,000
-
-        val rentBudget = budgets.find { it.categoryId == 9L }
-        assertNotNull(rentBudget)
-        assertEquals(2500000L, rentBudget!!.limitPaise)  // ₹25,000
+        assertEquals(0, budgets.size)
     }
 
     @Test
     fun testGetOrCreateDefaults_returns_existing_budgets() = runBlocking {
-        // First call creates them
-        val firstCall = repository.getOrCreateDefaults("2024-12")
-        assertEquals(8, firstCall.size)
-
-        // Second call should return existing
-        val secondCall = repository.getOrCreateDefaults("2024-12")
-        assertEquals(8, secondCall.size)
+        repository.insert(Budget(categoryId = 1, month = "2024-12", limitPaise = 1000000L))
+        val existing = repository.getOrCreateDefaults("2024-12")
+        assertEquals(1, existing.size)
+        assertEquals(1000000L, existing.first().limitPaise)
     }
 
     @Test

@@ -5,7 +5,13 @@ data class MonthSummary(
     val totalIncomePaise: Long,
     val totalExpensePaise: Long,
     val netPaise: Long,
-    val transactionCount: Int
+    val transactionCount: Int,
+    // Additive fields for manual limit & explicit debit/credit breakdown
+    val spentPaise: Long = totalExpensePaise,
+    val receivedPaise: Long = totalIncomePaise,
+    val limitPaise: Long? = null,
+    val remainingPaise: Long? = limitPaise?.let { it - spentPaise },
+    val usedPercent: Float? = limitPaise?.takeIf { it > 0L }?.let { (spentPaise.toFloat() / it.toFloat()) * 100f }
 ) {
     val isPositive: Boolean
         get() = netPaise >= 0

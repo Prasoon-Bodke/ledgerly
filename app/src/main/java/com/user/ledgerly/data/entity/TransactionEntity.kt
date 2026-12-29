@@ -10,6 +10,7 @@ import com.user.ledgerly.domain.model.TransactionType
     tableName = "transactions",
     indices = [
         Index(value = ["upi_ref_no"], unique = true),
+        Index(value = ["source", "source_id"], unique = true),
         Index(value = ["timestamp"]),
         Index(value = ["category_id"]),
         Index(value = ["account_last4"]),
@@ -53,11 +54,17 @@ data class TransactionEntity(
     @ColumnInfo(name = "source")
     val source: String,
 
+    @ColumnInfo(name = "source_id")
+    val sourceId: String? = null,
+
     @ColumnInfo(name = "note")
     val note: String?,
 
     @ColumnInfo(name = "is_recurring")
     val isRecurring: Boolean = false,
+
+    @ColumnInfo(name = "category_locked_by_user", defaultValue = "0")
+    val categoryLockedByUser: Boolean = false,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),

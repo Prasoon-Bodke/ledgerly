@@ -56,24 +56,8 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getOrCreateDefaults(month: String): List<Budget> {
-        val existing = budgetDao.getByMonth(month).firstOrNull().orEmpty()
-        if (existing.isNotEmpty()) {
-            return existing.map { it.toDomain() }
-        }
-
-        val defaults = listOf(
-            Budget(categoryId = 1, month = month, limitPaise = 1500000), // Food: ₹15,000
-            Budget(categoryId = 2, month = month, limitPaise = 500000),  // Transport: ₹5,000
-            Budget(categoryId = 3, month = month, limitPaise = 300000),  // Shopping: ₹3,000
-            Budget(categoryId = 4, month = month, limitPaise = 400000),  // Bills: ₹4,000
-            Budget(categoryId = 5, month = month, limitPaise = 100000),  // Entertainment: ₹1,000
-            Budget(categoryId = 6, month = month, limitPaise = 200000),  // Health: ₹2,000
-            Budget(categoryId = 8, month = month, limitPaise = 800000),  // Groceries: ₹8,000
-            Budget(categoryId = 9, month = month, limitPaise = 2500000), // Rent: ₹25,000
-        )
-
-        val ids = insertAll(defaults)
-        return defaults.mapIndexed { index, budget -> budget.copy(id = ids[index]) }
+        // No seeded default budgets: users set limits manually.
+        return budgetDao.getByMonth(month).firstOrNull().orEmpty().map { it.toDomain() }
     }
 
     override suspend fun updateSpent(categoryId: Long, month: String, amountPaise: Long): Int {
@@ -97,6 +81,52 @@ class BudgetRepositoryImpl @Inject constructor(
     override suspend fun getMonthlyBudgetProgress(month: String): List<BudgetProgress> {
         val budgets = budgetDao.getByMonth(month).firstOrNull().orEmpty()
         return budgets.map { BudgetProgress.fromBudget(it.toDomain()) }
+    }
+
+    override fun observeMonthlyLimit(): Flow<Long?> {
+        return budgetDao.getByMonth(GLOBAL_LIMIT_MONTH).map { entities ->
+            entities.firstOrNull { it.categoryId == GLOBAL_LIMIT_CATEGORY_ID }
+                ?.limitPaise
+                ?.takeIf { it > 0L }
+        }
+    }
+
+    override suspend fun setMonthlyLimit(limitPaise: Long) {
+        val sanitized = limitPaise.coerceAtLeast(0L)
+        if (sanitized == 0L) {
+            clearMonthlyLimit()
+            return
+        }
+        val existing = budgetDao.getByCategoryAndMonth(GLOBAL_LIMIT_CATEGORY_ID, GLOBAL_LIMIT_MONTH)
+        if (existing != null) {
+            budgetDao.update(
+                existing.copy(
+                    limitPaise = sanitized,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            budgetDao.insert(
+                BudgetEntity(
+                    categoryId = GLOBAL_LIMIT_CATEGORY_ID,
+                    month = GLOBAL_LIMIT_MONTH,
+                    limitPaise = sanitized,
+                    spentPaise = 0L
+                )
+            )
+        }
+    }
+
+    override suspend fun clearMonthlyLimit() {
+        val existing = budgetDao.getByCategoryAndMonth(GLOBAL_LIMIT_CATEGORY_ID, GLOBAL_LIMIT_MONTH)
+        if (existing != null) {
+            budgetDao.delete(existing)
+        }
+    }
+
+    companion object {
+        const val GLOBAL_LIMIT_CATEGORY_ID = 0L
+        const val GLOBAL_LIMIT_MONTH = "GLOBAL"
     }
 }
 
