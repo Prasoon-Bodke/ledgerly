@@ -1,6 +1,7 @@
 package com.user.ledgerly.data.fake
 
 import com.user.ledgerly.domain.enums.CaptureRepository
+import com.user.ledgerly.domain.enums.ImportReport
 import com.user.ledgerly.domain.enums.InboxScanResult
 import com.user.ledgerly.domain.enums.PermissionStatus
 import kotlinx.coroutines.delay
@@ -22,6 +23,8 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
     private val _isImapCaptureActive = MutableStateFlow(false)
     private val _lastCaptureTime = MutableStateFlow(0L)
     private val _lastInboxScanTime = MutableStateFlow(0L)
+    private val _lastInboxScanResult = MutableStateFlow<InboxScanResult?>(null)
+    private val _importReport = MutableStateFlow(ImportReport())
     private val _lastEmailSyncTime = MutableStateFlow(0L)
     private val _inboxScanProgress = MutableStateFlow(0)
 
@@ -33,6 +36,8 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
     override val isImapCaptureActive: Flow<Boolean> = _isImapCaptureActive.asStateFlow()
     override val lastCaptureTime: Flow<Long> = _lastCaptureTime.asStateFlow()
     override val lastInboxScanTime: Flow<Long> = _lastInboxScanTime.asStateFlow()
+    override val lastInboxScanResult: Flow<InboxScanResult?> = _lastInboxScanResult.asStateFlow()
+    override val importReport: Flow<ImportReport> = _importReport.asStateFlow()
     override val lastEmailSyncTime: Flow<Long> = _lastEmailSyncTime.asStateFlow()
     override val inboxScanProgress: Flow<Int> = _inboxScanProgress.asStateFlow()
 
@@ -82,15 +87,24 @@ class FakeCaptureRepository @Inject constructor() : CaptureRepository {
 
     override suspend fun scanInbox(daysBack: Int): InboxScanResult {
         delay(1000)
-        _lastInboxScanTime.value = System.currentTimeMillis()
-        _inboxScanProgress.value = 100
-        return InboxScanResult(
+        val result = InboxScanResult(
             totalScanned = 50,
             transactionsFound = 10,
             transactionsInserted = 8,
             duplicatesSkipped = 2,
             errors = emptyList()
         )
+        _lastInboxScanTime.value = System.currentTimeMillis()
+        _lastInboxScanResult.value = result
+        _inboxScanProgress.value = 100
+        return result
+    }
+
+    override suspend fun resetSmsImport(): Int {
+        _lastInboxScanTime.value = 0L
+        _lastInboxScanResult.value = null
+        _importReport.value = ImportReport()
+        return 0
     }
 
     override suspend fun startImapCapture() {

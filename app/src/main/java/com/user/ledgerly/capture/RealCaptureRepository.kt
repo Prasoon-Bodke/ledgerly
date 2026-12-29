@@ -5,23 +5,30 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.provider.Telephony
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.user.ledgerly.data.repository.TransactionRepositoryImpl
 import com.user.ledgerly.domain.enums.CaptureRepository
+import com.user.ledgerly.domain.enums.ImportReport
 import com.user.ledgerly.domain.enums.InboxScanResult
 import com.user.ledgerly.domain.enums.PermissionStatus
 import com.user.ledgerly.domain.model.Transaction
 import com.user.ledgerly.domain.model.TransactionType
+import com.user.ledgerly.imap.EmailAccountRepository
 import com.user.ledgerly.imap.ImapManager
-import com.user.ledgerly.parser.ParsedTransaction
 import com.user.ledgerly.parser.ParserManager
+import com.user.ledgerly.parser.SmsFilterRules
+import com.user.ledgerly.parser.SmsRejectReason
+import com.user.ledgerly.parser.StrictSmsResult
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -34,8 +41,10 @@ class RealCaptureRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val parserManager: ParserManager,
     private val transactionRepository: TransactionRepositoryImpl,
-    @Inject private val imapManager: ImapManager
+    private val imapManager: ImapManager
 ) : CaptureRepository, LifecycleEventObserver {
+
+    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _smsPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
     private val _notificationPermissionStatus = MutableStateFlow(PermissionStatus.NOT_REQUESTED)
@@ -46,47 +55,66 @@ class RealCaptureRepository @Inject constructor(
     private val _isConnected = MutableStateFlow(false)
     private val _lastCaptureTime = MutableStateFlow(0L)
     private val _lastInboxScanTime = MutableStateFlow(0L)
+    private val _lastInboxScanResult = MutableStateFlow<InboxScanResult?>(null)
+    private val _importReport = MutableStateFlow(ImportReport())
     private val _lastEmailSyncTime = MutableStateFlow(0L)
     private val _inboxScanProgress = MutableStateFlow(0)
 
     override val smsPermissionStatus = _smsPermissionStatus.asStateFlow()
     override val notificationPermissionStatus = _notificationPermissionStatus.asStateFlow()
     override val contactsPermissionStatus = _contactsPermissionStatus.asStateFlow()
+    private val _notificationsAllowed = MutableStateFlow(true)
+    override fun notificationsAllowed() = _notificationsAllowed.asStateFlow()
     override val isSmsCaptureActive = _isSmsCaptureActive.asStateFlow()
     override val isNotificationCaptureActive = _isNotificationCaptureActive.asStateFlow()
     override val isImapCaptureActive = _isImapCaptureActive.asStateFlow()
-    override val isConnected = _isConnected.asStateFlow()  // Added
+    val isConnected = _isConnected.asStateFlow()
     override val lastCaptureTime = _lastCaptureTime.asStateFlow()
     override val lastInboxScanTime = _lastInboxScanTime.asStateFlow()
+    override val lastInboxScanResult = _lastInboxScanResult.asStateFlow()
+    override val importReport = _importReport.asStateFlow()
     override val lastEmailSyncTime = _lastEmailSyncTime.asStateFlow()
     override val inboxScanProgress = _inboxScanProgress.asStateFlow()
 
-    init {
-        CoroutineScope(Dispatchers.IO).launch {
-            // Periodically check IMAP connection status
-            refreshImapConnectionStatus()
-        }
-    }
-
     override suspend fun requestSmsPermission(): Boolean {
         return withContext(Dispatchers.IO) {
-            checkSmsPermission() == PermissionStatus.GRANTED
+            val status = checkSmsPermission()
+            _smsPermissionStatus.value = status
+            status == PermissionStatus.GRANTED
         }
     }
 
     override suspend fun requestNotificationPermission(): Boolean {
-        return withContext(Dispatchers.IO) { true }
+        return withContext(Dispatchers.IO) {
+            val status = checkNotificationListenerPermission()
+            _notificationPermissionStatus.value = status
+            status == PermissionStatus.GRANTED
+        }
     }
 
     override suspend fun requestContactsPermission(): Boolean {
-        return withContext(Dispatchers.IO) { true }
+        return withContext(Dispatchers.IO) { false }
     }
 
     override suspend fun startSmsCapture() {
-        if (checkSmsPermission() != PermissionStatus.GRANTED) {
+        val status = checkSmsPermission()
+        _smsPermissionStatus.value = status
+        if (status != PermissionStatus.GRANTED) {
+            _isSmsCaptureActive.value = false
             return
         }
         _isSmsCaptureActive.value = true
+
+        // Automatic inbox scan is OFF by default. Live capture runs via SmsReceiver only.
+        if (AUTO_INBOX_SCAN_ENABLED && _lastInboxScanTime.value == 0L) {
+            repositoryScope.launch {
+                try {
+                    scanInbox(daysBack = 90)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Auto inbox scan failed: ${e::class.java.simpleName}")
+                }
+            }
+        }
     }
 
     override suspend fun stopSmsCapture() {
@@ -94,7 +122,9 @@ class RealCaptureRepository @Inject constructor(
     }
 
     override suspend fun startNotificationCapture() {
-        _isNotificationCaptureActive.value = true
+        val status = checkNotificationListenerPermission()
+        _notificationPermissionStatus.value = status
+        _isNotificationCaptureActive.value = status == PermissionStatus.GRANTED
     }
 
     override suspend fun stopNotificationCapture() {
@@ -102,8 +132,7 @@ class RealCaptureRepository @Inject constructor(
     }
 
     override suspend fun startImapCapture() {
-        if (!_isConnected) {
-            // Need to prompt user for credentials first
+        if (!_isConnected.value) {
             return
         }
         _isImapCaptureActive.value = true
@@ -118,40 +147,74 @@ class RealCaptureRepository @Inject constructor(
     override suspend fun refreshPermissionStatus() {
         withContext(Dispatchers.IO) {
             _smsPermissionStatus.value = checkSmsPermission()
+            _notificationPermissionStatus.value = checkNotificationListenerPermission()
+            _notificationsAllowed.value = checkPostNotificationsAllowed()
         }
     }
 
-    override suspend fun refreshImapConnectionStatus() {
-        withContext(Dispatchers.IO) {
-            // Check if IMAP is configured and connected
-            // In production, this would check Keystore for stored credentials
-            // For now, mark as not connected by default
-            _isConnected.value = false
+    private fun checkPostNotificationsAllowed(): Boolean {
+        return try {
+            val enabled = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+            if (!enabled) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    override suspend fun resetSmsImport(): Int {
+        return withContext(Dispatchers.IO) {
+            val deleted = transactionRepository.deleteBySource("SMS")
+            _lastInboxScanTime.value = 0L
+            _lastInboxScanResult.value = null
+            _importReport.value = ImportReport()
+            _inboxScanProgress.value = 0
+            deleted
         }
     }
 
     override suspend fun scanInbox(daysBack: Int): InboxScanResult {
         return withContext(Dispatchers.IO) {
-            if (checkSmsPermission() != PermissionStatus.GRANTED) {
-                return@withContext InboxScanResult(
+            val status = checkSmsPermission()
+            _smsPermissionStatus.value = status
+            if (status != PermissionStatus.GRANTED) {
+                val deniedResult = InboxScanResult(
                     totalScanned = 0,
                     transactionsFound = 0,
                     transactionsInserted = 0,
                     duplicatesSkipped = 0,
                     errors = listOf("SMS permission not granted")
                 )
+                _lastInboxScanResult.value = deniedResult
+                return@withContext deniedResult
             }
 
             _inboxScanProgress.value = 0
             val cutoffTime = System.currentTimeMillis() -
                 (daysBack.toLong() * 24 * 60 * 60 * 1000)
-            val smsList = queryInboxSms(cutoffTime)
+
+            val errors = mutableListOf<String>()
+            val smsList = try {
+                queryInboxSms(cutoffTime)
+            } catch (e: Exception) {
+                Log.e(TAG, "Inbox query failed: ${e::class.java.simpleName}")
+                errors.add("Inbox read error: ${e::class.java.simpleName}")
+                emptyList()
+            }
 
             var scanned = 0
-            var transactionsFound = 0
-            var transactionsInserted = 0
+            var acceptedDebit = 0
+            var acceptedCredit = 0
             var duplicatesSkipped = 0
-            val errors = mutableListOf<String>()
+            var unknownMerchantCount = 0
+            val rejectedCounts = mutableMapOf<SmsRejectReason, Int>()
 
             val total = smsList.size
             for ((index, sms) in smsList.withIndex()) {
@@ -159,75 +222,116 @@ class RealCaptureRepository @Inject constructor(
                 _inboxScanProgress.value = if (total > 0) (index * 100 / total) else 100
 
                 try {
-                    val parsed = parserManager.parse(sms.sender, sms.body)
-                    if (parsed != null) {
-                        transactionsFound++
-                        val transaction = parsed.toTransaction()
-                        val existing = transactionRepository.getByUpiRef(transaction.upiRef)
-                        if (existing != null) {
-                            duplicatesSkipped++
-                        } else {
-                            transactionRepository.insert(transaction)
-                            transactionsInserted++
-                            _lastCaptureTime.value = System.currentTimeMillis()
+                    when (
+                        val eval = SmsFilterRules.evaluate(
+                            sender = sms.sender,
+                            body = sms.body,
+                            smsTimestamp = sms.timestamp,
+                            allowAllSenders = SmsSenderFilterConfig.bypassSenderFilter,
+                            debugAllowedNumbers = SmsSenderFilterConfig.debugAllowedNumbers
+                        )
+                    ) {
+                        is StrictSmsResult.Rejected -> {
+                            rejectedCounts[eval.reason] = (rejectedCounts[eval.reason] ?: 0) + 1
+                        }
+                        is StrictSmsResult.Accepted -> {
+                            val existingBySource = transactionRepository
+                                .getBySourceAndSourceId("SMS", eval.sourceId)
+                            val existingByRef = eval.upiRef?.let {
+                                transactionRepository.getByUpiRef(it)
+                            }
+                            if (existingBySource != null || existingByRef != null) {
+                                duplicatesSkipped++
+                                continue
+                            }
+
+                            val transaction = eval.toTransaction()
+                            val insertedId = transactionRepository.insert(transaction)
+                            if (insertedId > 0L) {
+                                if (eval.type == TransactionType.CREDIT) {
+                                    acceptedCredit++
+                                } else {
+                                    acceptedDebit++
+                                }
+                                if (eval.counterpartyClean.equals("Unknown", ignoreCase = true)) {
+                                    unknownMerchantCount++
+                                }
+                                _lastCaptureTime.value = eval.timestamp
+                            } else {
+                                duplicatesSkipped++
+                            }
                         }
                     }
                 } catch (e: Exception) {
-                    errors.add("Parse error: ${e.message}")
+                    // Never include raw SMS content in errors or logs
+                    errors.add("Parse error: ${e::class.java.simpleName}")
                 }
             }
 
-            _lastInboxScanTime.value = System.currentTimeMillis()
-            _inboxScanProgress.value = 100
-
-            InboxScanResult(
+            val report = ImportReport(
                 totalScanned = scanned,
-                transactionsFound = transactionsFound,
-                transactionsInserted = transactionsInserted,
+                acceptedDebit = acceptedDebit,
+                acceptedCredit = acceptedCredit,
+                duplicates = duplicatesSkipped,
+                unknownMerchantCount = unknownMerchantCount,
+                rejectedByReason = rejectedCounts.toMap()
+            )
+            val result = InboxScanResult(
+                totalScanned = scanned,
+                transactionsFound = acceptedDebit + acceptedCredit + duplicatesSkipped,
+                transactionsInserted = acceptedDebit + acceptedCredit,
                 duplicatesSkipped = duplicatesSkipped,
                 errors = errors
             )
+            _importReport.value = report
+            _lastInboxScanTime.value = System.currentTimeMillis()
+            _lastInboxScanResult.value = result
+            _inboxScanProgress.value = 100
+            result
         }
     }
 
-    /**
-     * Sync emails via IMAP - delegates to ImapManager.
-     * Fetches emails since last sync, parses UPI transactions, deduplicates.
-     */
     suspend fun syncEmails(daysBack: Int = 7): CaptureRepository.EmailSyncResult {
         return withContext(Dispatchers.IO) {
-            imapManager.syncEmails(daysBack).let { result ->
-                // Update sync state
-                _lastEmailSyncTime.value = System.currentTimeMillis()
-                when (result) {
-                    is CaptureRepository.EmailSyncResult.Success -> {
-                        _syncStatus.value = CaptureRepository.SyncStatus.Success(
-                            messagesFetched = result.messagesFetched,
-                            transactionsInserted = result.transactionsInserted,
-                            duplicatesSkipped = result.duplicatesSkipped
-                        )
-                        CaptureRepository.EmailSyncResult.Success(
-                            messagesFetched = result.messagesFetched,
-                            transactionsInserted = result.transactionsInserted,
-                            duplicatesSkipped = result.duplicatesSkipped
-                        )
-                    }
-                    is CaptureRepository.EmailSyncResult.Failure -> {
-                        _syncStatus.value = CaptureRepository.SyncStatus.Failure(result.error)
-                        CaptureRepository.EmailSyncResult.Failure(result.error)
-                    }
-                    else -> result
+            _lastEmailSyncTime.value = System.currentTimeMillis()
+            when (val result = imapManager.syncEmails(daysBack)) {
+                is EmailAccountRepository.EmailSyncResult.Success -> {
+                    CaptureRepository.EmailSyncResult.Success(
+                        messagesFetched = result.messagesFetched,
+                        transactionsInserted = result.transactionsInserted,
+                        duplicatesSkipped = result.duplicatesSkipped
+                    )
                 }
+                is EmailAccountRepository.EmailSyncResult.Failure -> {
+                    CaptureRepository.EmailSyncResult.Failure(result.error)
+                }
+                else -> CaptureRepository.EmailSyncResult.Idle
             }
         }
     }
 
     private fun checkSmsPermission(): PermissionStatus {
-        val hasPermission = ContextCompat.checkSelfPermission(
+        val hasReadSms = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.READ_SMS
         ) == PackageManager.PERMISSION_GRANTED
-        return if (hasPermission) PermissionStatus.GRANTED else PermissionStatus.DENIED
+        return if (hasReadSms) PermissionStatus.GRANTED else PermissionStatus.DENIED
+    }
+
+    private fun checkNotificationListenerPermission(): PermissionStatus {
+        return try {
+            val enabledListeners = Settings.Secure.getString(
+                context.contentResolver,
+                "enabled_notification_listeners"
+            ) ?: return PermissionStatus.DENIED
+            if (enabledListeners.contains(context.packageName)) {
+                PermissionStatus.GRANTED
+            } else {
+                PermissionStatus.DENIED
+            }
+        } catch (_: Exception) {
+            PermissionStatus.DENIED
+        }
     }
 
     private data class SmsItem(
@@ -261,12 +365,15 @@ class RealCaptureRepository @Inject constructor(
             val addressIndex = c.getColumnIndex(Telephony.Sms.ADDRESS)
             val bodyIndex = c.getColumnIndex(Telephony.Sms.BODY)
             val dateIndex = c.getColumnIndex(Telephony.Sms.DATE)
+            if (addressIndex < 0 || bodyIndex < 0 || dateIndex < 0) return@use
 
             while (c.moveToNext()) {
                 val sender = c.getString(addressIndex) ?: ""
                 val body = c.getString(bodyIndex) ?: ""
                 val timestamp = c.getLong(dateIndex)
-                smsList.add(SmsItem(sender, body, timestamp))
+                if (timestamp > 0L) {
+                    smsList.add(SmsItem(sender, body, timestamp))
+                }
             }
         }
 
@@ -277,62 +384,34 @@ class RealCaptureRepository @Inject constructor(
         // No action needed.
     }
 
-    class SmsBroadcastReceiver : android.content.BroadcastReceiver() {
-        private lateinit var captureRepository: RealCaptureRepository
+    companion object {
+        private const val TAG = "RealCaptureRepository"
 
-        fun setRepository(repo: RealCaptureRepository) {
-            captureRepository = repo
-        }
-
-        override fun onReceive(context: Context, intent: android.content.Intent) {
-            if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-
-            val bundle = intent.extras ?: return
-            val pdus = bundle.get("pdus") as Array<Any>?
-            val format = bundle.getString("format")
-
-            pdus?.forEach { pdu ->
-                val message = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    android.telephony.SmsMessage.createFromPdu(pdu as ByteArray, format)
-                } else {
-                    android.telephony.SmsMessage.createFromPdu(pdu as ByteArray)
-                }
-
-                val sender = message.originatingAddress ?: return@forEach
-                val body = message.messageBody ?: return@forEach
-
-                CoroutineScope(Dispatchers.IO).launch {
-                    if (captureRepository._isSmsCaptureActive.value) {
-                        val parsed = captureRepository.parserManager.parse(sender, body)
-                        parsed?.let { p ->
-                            val transaction = p.toTransaction()
-                            val existing = captureRepository.transactionRepository
-                                .getByUpiRef(transaction.upiRef)
-                            if (existing == null) {
-                                captureRepository.transactionRepository.insert(transaction)
-                                captureRepository._lastCaptureTime.value =
-                                    System.currentTimeMillis()
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        /** Automatic inbox scan is disabled by default; capture comes from the live receiver. */
+        const val AUTO_INBOX_SCAN_ENABLED = false
     }
 }
 
-private fun ParsedTransaction.toTransaction(): Transaction = Transaction(
-    upiRef = upiRef,
-    upiRefNo = upiRef,
-    amountPaise = amountPaise,
-    timestamp = timestamp,
-    senderName = senderName,
-    senderVpa = senderVpa,
-    receiverName = receiverName,
-    receiverVpa = receiverVpa,
-    bankName = bankName,
-    rawTextHash = rawTextHash,
-    source = "SMS",
-    isExpense = isExpense,
-    type = if (isExpense) TransactionType.DEBIT else TransactionType.CREDIT
-)
+private fun StrictSmsResult.Accepted.toTransaction(): Transaction {
+    val isExpense = type == TransactionType.DEBIT
+    return Transaction(
+        upiRef = upiRef.orEmpty(),
+        upiRefNo = upiRef,
+        amountPaise = kotlin.math.abs(amountPaise),
+        timestamp = timestamp,
+        senderName = if (isExpense) "You" else counterpartyClean,
+        senderVpa = if (isExpense) null else vpa,
+        receiverName = if (isExpense) counterpartyClean else "You",
+        receiverVpa = if (isExpense) vpa else null,
+        merchantRaw = counterpartyRaw ?: counterpartyClean,
+        merchantClean = counterpartyClean,
+        accountLast4 = accountLast4,
+        bankName = bankName,
+        paymentApp = bankName,
+        rawTextHash = rawTextHash,
+        source = "SMS",
+        sourceId = sourceId,
+        isExpense = isExpense,
+        type = type
+    )
+}

@@ -9,36 +9,61 @@ import androidx.work.WorkManager
 import com.user.ledgerly.data.db.AppDatabase
 import com.user.ledgerly.parser.ParserManager
 import com.user.ledgerly.worker.TransactionProcessWorker
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@AndroidEntryPoint
 class UpiNotificationListener : NotificationListenerService() {
 
     @Inject
     lateinit var parserManager: ParserManager
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onDestroy() {
+        super.onDestroy()
+        serviceScope.cancel()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val notification = sbn.notification
-        val packageName = sbn.packageName
-        val sender = getSenderName(packageName)
-        val body = getNotificationText(notification)
-
-        if (!isUpiNotification(sender, body, packageName)) return
-
-        val parsed = parserManager.parse(sender, body) ?: return
-
-        CoroutineScope(Dispatchers.Default).launch {
-            if (isDuplicate(parsed)) {
-                Log.d(TAG, "Skipping duplicate notification: ${parsed.upiRef}")
-                return@launch
+        try {
+            if (!::parserManager.isInitialized) {
+                Log.e(TAG, "ParserManager not initialized")
+                return
             }
-            val workRequest = OneTimeWorkRequest.Builder(TransactionProcessWorker::class.java)
-                .setInputData(TransactionProcessWorker.createInputData(parsed))
-                .build()
-            WorkManager.getInstance(applicationContext).enqueue(workRequest)
+            val notification = sbn.notification ?: return
+            val packageName = sbn.packageName ?: return
+            val sender = getSenderName(packageName)
+            val body = getNotificationText(notification)
+
+            if (!isUpiNotification(sender, body, packageName)) return
+
+            val parsed = parserManager.parse(sender, body) ?: return
+
+            serviceScope.launch {
+                try {
+                    if (isDuplicate(parsed)) {
+                        Log.d(TAG, "Skipping duplicate notification")
+                        return@launch
+                    }
+                    val workRequest = OneTimeWorkRequest.Builder(TransactionProcessWorker::class.java)
+                        .setInputData(TransactionProcessWorker.createInputData(parsed))
+                        .build()
+                    WorkManager.getInstance(applicationContext).enqueue(workRequest)
+                } catch (e: Exception) {
+                    // Never log notification content
+                    Log.e(TAG, "Failed to enqueue notification transaction: ${e::class.java.simpleName}")
+                }
+            }
+        } catch (e: Exception) {
+            // Never log notification content
+            Log.e(TAG, "Notification listener error: ${e::class.java.simpleName}")
         }
     }
 
@@ -77,10 +102,10 @@ class UpiNotificationListener : NotificationListenerService() {
     }
 
     private fun getNotificationText(notification: Notification): String {
-        val bundle = notification.extras
-        val title = bundle.getString(Notification.EXTRA_TITLE) ?: ""
-        val text = bundle.getString(Notification.EXTRA_TEXT) ?: ""
-        val bigText = bundle.getString(Notification.EXTRA_BIG_TEXT) ?: ""
+        val bundle = notification.extras ?: return ""
+        val title = bundle.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+        val text = bundle.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+        val bigText = bundle.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: ""
         val lines = bundle.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.joinToString(" ")
             ?: ""

@@ -7,62 +7,67 @@ import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsMessage
 import android.util.Log
-import com.user.ledgerly.parser.ParserManager
-import com.user.ledgerly.worker.TransactionProcessWorker
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
-import javax.inject.Inject
+import com.user.ledgerly.parser.SmsFilterRules
+import com.user.ledgerly.parser.StrictSmsResult
+import com.user.ledgerly.worker.TransactionProcessWorker
 
+/**
+ * Live SMS receiver using strict allowlist parsing and PDU timestamp.
+ * Never logs SMS sender, body, or message content.
+ */
 class SmsReceiver : BroadcastReceiver() {
 
-    @Inject
-    lateinit var parserManager: ParserManager
-
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
+        try {
+            if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
 
-        val smsBundle = intent.extras
-        if (smsBundle == null) return
+            val smsBundle = intent.extras ?: return
+            val pdus = smsBundle.get("pdus") as? Array<*> ?: return
+            val format = smsBundle.getString("format")
 
-        val pdus = smsBundle.get("pdus") as Array<Any>?
-        val format = smsBundle.getString("format")
+            for (rawPdu in pdus) {
+                try {
+                    val pduBytes = rawPdu as? ByteArray ?: continue
+                    val message = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        SmsMessage.createFromPdu(pduBytes, format)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        SmsMessage.createFromPdu(pduBytes)
+                    } ?: continue
 
-        pdus?.forEach { pdu ->
-            val message = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                SmsMessage.createFromPdu(pdu as ByteArray, format)
-            } else {
-                SmsMessage.createFromPdu(pdu as ByteArray)
-            }
+                    val sender = message.originatingAddress ?: continue
+                    val body = message.messageBody ?: continue
+                    val pduTimestamp = message.timestampMillis
+                    if (pduTimestamp <= 0L) {
+                        // Never substitute current time for a missing SMS timestamp
+                        continue
+                    }
 
-            val sender = message.originatingAddress ?: return@forEach
-            val body = message.messageBody ?: return@forEach
+                    val result = SmsFilterRules.evaluate(
+                        sender = sender,
+                        body = body,
+                        smsTimestamp = pduTimestamp,
+                        allowAllSenders = SmsSenderFilterConfig.bypassSenderFilter,
+                        debugAllowedNumbers = SmsSenderFilterConfig.debugAllowedNumbers
+                    )
 
-            // Check if it's a bank SMS
-            if (isBankSms(sender, body)) {
-                val parsed = parserManager.parse(sender, body)
-                parsed?.let { transaction ->
-                    // Enqueue worker to process transaction
-                    val workRequest = OneTimeWorkRequest.Builder(TransactionProcessWorker::class.java)
-                        .setInputData(TransactionProcessWorker.createInputData(transaction))
-                        .build()
-                    WorkManager.getInstance(context).enqueue(workRequest)
+                    if (result is StrictSmsResult.Accepted) {
+                        val workRequest = OneTimeWorkRequest.Builder(TransactionProcessWorker::class.java)
+                            .setInputData(TransactionProcessWorker.createInputData(result))
+                            .build()
+                        WorkManager.getInstance(context.applicationContext).enqueue(workRequest)
+                    }
+                } catch (e: Exception) {
+                    // Never log SMS sender or body content
+                    Log.e(TAG, "Failed to process SMS PDU: ${e::class.java.simpleName}")
                 }
             }
+        } catch (e: Exception) {
+            // Never log SMS content or extras
+            Log.e(TAG, "SmsReceiver error: ${e::class.java.simpleName}")
         }
-    }
-
-    private fun isBankSms(sender: String, body: String): Boolean {
-        val senderUpper = sender.uppercase()
-        val bankKeywords = listOf(
-            "HDFC", "ICICI", "SBI", "AXIS", "KOTAK", "PNB", "BOB", "CANARA",
-            "UNION", "INDUSIND", "YES", "IDFC", "FEDERAL", "RBL", "PAYTM",
-            "PHONEPE", "GPAY", "GOOGLE", "AMAZON", "BANK"
-        )
-        val bodyUpper = body.uppercase()
-
-        return bankKeywords.any { senderUpper.contains(it) } &&
-               (bodyUpper.contains("UPI") || bodyUpper.contains("DEBIT") || bodyUpper.contains("CREDIT"))
     }
 
     companion object {

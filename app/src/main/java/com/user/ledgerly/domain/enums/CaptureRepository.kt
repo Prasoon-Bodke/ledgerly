@@ -7,6 +7,7 @@ interface CaptureRepository {
     val smsPermissionStatus: Flow<PermissionStatus>
     val notificationPermissionStatus: Flow<PermissionStatus>
     val contactsPermissionStatus: Flow<PermissionStatus>
+    fun notificationsAllowed(): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(true)
 
     // Capture status
     val isSmsCaptureActive: Flow<Boolean>
@@ -14,6 +15,8 @@ interface CaptureRepository {
     val isImapCaptureActive: Flow<Boolean>
     val lastCaptureTime: Flow<Long>
     val lastInboxScanTime: Flow<Long>
+    val lastInboxScanResult: Flow<InboxScanResult?>
+    val importReport: Flow<ImportReport>
     val lastEmailSyncTime: Flow<Long>
     val inboxScanProgress: Flow<Int> // 0-100
 
@@ -27,6 +30,7 @@ interface CaptureRepository {
     suspend fun stopNotificationCapture()
     suspend fun refreshPermissionStatus()
     suspend fun scanInbox(daysBack: Int = 90): InboxScanResult
+    suspend fun resetSmsImport(): Int
 
     // Email/IMAP actions
     suspend fun startImapCapture()
@@ -57,6 +61,7 @@ interface CaptureRepository {
         ) : EmailSyncResult()
         data class Failure(val error: String) : EmailSyncResult()
     }
+}
 
 enum class PermissionStatus {
     GRANTED,
@@ -71,4 +76,13 @@ data class InboxScanResult(
     val transactionsInserted: Int,
     val duplicatesSkipped: Int,
     val errors: List<String>
+)
+
+data class ImportReport(
+    val totalScanned: Int = 0,
+    val acceptedDebit: Int = 0,
+    val acceptedCredit: Int = 0,
+    val duplicates: Int = 0,
+    val unknownMerchantCount: Int = 0,
+    val rejectedByReason: Map<com.user.ledgerly.parser.SmsRejectReason, Int> = emptyMap()
 )

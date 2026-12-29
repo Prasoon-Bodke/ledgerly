@@ -19,13 +19,15 @@ class FixtureParseRateTest {
 
     @Test
     fun testParseRateOnMaskedFixtures() {
-        val fixtureFile = File("app/src/test/resources/sample-sms/masked.txt")
-        if (!fixtureFile.exists()) {
-            println("Fixture file not found at: ${fixtureFile.absolutePath}")
-            return
-        }
+        val fixtureText = javaClass.classLoader
+            ?.getResource("sample-sms/masked.txt")
+            ?.readText(StandardCharsets.UTF_8)
+            ?: File("src/test/resources/sample-sms/masked.txt").let { f ->
+                if (f.exists()) f.readText(StandardCharsets.UTF_8)
+                else File("app/src/test/resources/sample-sms/masked.txt").readText(StandardCharsets.UTF_8)
+            }
 
-        val lines = fixtureFile.readText(StandardCharsets.UTF_8).split("\n")
+        val lines = fixtureText.split("\n")
         val testCases = mutableListOf<TestCase>()
 
         for (line in lines) {
