@@ -33,6 +33,9 @@ import com.user.ledgerly.domain.enums.ReviewQueueRepository
 import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.domain.enums.TransactionRepository
 import com.user.ledgerly.imap.EmailAccountRepository
+import com.user.ledgerly.imap.EmailCredentialStore
+import com.user.ledgerly.imap.ImapManager
+import com.user.ledgerly.imap.RealEmailAccountRepository
 import com.user.ledgerly.parser.ParserManager
 import dagger.Module
 import dagger.Provides
@@ -91,12 +94,13 @@ object RepositorySelectorModule {
     fun provideCaptureRepository(
         @ApplicationContext context: Context,
         parserManager: ParserManager,
-        transactionRepository: TransactionRepositoryImpl
+        transactionRepository: TransactionRepositoryImpl,
+        imapManager: ImapManager
     ): CaptureRepository {
         return if (BuildConfig.USE_FAKE_REPOSITORIES) {
             FakeCaptureRepository()
         } else {
-            RealCaptureRepository(context, parserManager, transactionRepository)
+            RealCaptureRepository(context, parserManager, transactionRepository, imapManager)
         }
     }
 
@@ -125,6 +129,18 @@ object RepositorySelectorModule {
     @Singleton
     fun provideBudgetDao(db: AppDatabase): com.user.ledgerly.data.dao.BudgetDao =
         db.budgetDao()
+
+    @Provides
+    @Singleton
+    fun provideBudgetAlertStateDao(db: AppDatabase): com.user.ledgerly.data.dao.BudgetAlertStateDao =
+        db.budgetAlertStateDao()
+
+    @Provides
+    @Singleton
+    fun provideBudgetAlertNotifier(
+        @ApplicationContext context: Context
+    ): com.user.ledgerly.worker.BudgetAlertNotifier =
+        com.user.ledgerly.worker.AndroidBudgetAlertNotifier(context)
 
     @Provides
     @Singleton
@@ -164,7 +180,16 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideEmailAccountRepository(): EmailAccountRepository = FakeEmailAccountRepository()
+    fun provideEmailAccountRepository(
+        imapManager: ImapManager,
+        credentialStore: EmailCredentialStore
+    ): EmailAccountRepository {
+        return if (BuildConfig.USE_FAKE_REPOSITORIES) {
+            FakeEmailAccountRepository()
+        } else {
+            RealEmailAccountRepository(imapManager, credentialStore)
+        }
+    }
 
     @Provides
     @Singleton

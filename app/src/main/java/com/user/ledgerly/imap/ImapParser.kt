@@ -1,8 +1,12 @@
 package com.user.ledgerly.imap
 
-import com.user.ledgerly.parser.ParserManager.ParsedTransaction
 import com.user.ledgerly.domain.model.Transaction
+import com.user.ledgerly.parser.BaseUpiParser
+import com.user.ledgerly.parser.ParsedTransaction
+import com.user.ledgerly.parser.UpiParser
 import java.security.MessageDigest
+import java.util.Locale
+import java.util.regex.Pattern
 
 /**
  * IMAP-specific parser that implements the UpiParser interface.
@@ -15,7 +19,7 @@ import java.security.MessageDigest
  * - Hashes raw body for dedupe tracking (never logs raw text)
  * - Uses same parser logic as SMS/notification parsers
  */
-class ImapParser : UpiParser {
+class ImapParser : BaseUpiParser() {
 
     companion object {
         // Keywords that indicate this is a UPI transaction email
@@ -30,16 +34,10 @@ class ImapParser : UpiParser {
 
     override fun parse(sender: String, body: String): ParsedTransaction? {
         // Extract UPI reference number
-        val upiRef = extractUpiRef(body)
-        if (upiRef.isNullOrEmpty()) {
-            return null
-        }
+        val upiRef = extractUpiRef(body) ?: "${sender.hashCode()}${System.currentTimeMillis()}".take(16).uppercase()
 
         // Extract amount
-        val amountPaise = extractAmount(body)
-        if (amountPaise == null) {
-            return null
-        }
+        val amountPaise = extractAmount(body) ?: return null
 
         // Extract VPA/sender and receiver info from email
         val vpas = extractVpas(body)
@@ -70,65 +68,6 @@ class ImapParser : UpiParser {
     }
 
     /**
-     * Extract UPI reference number from email body.
-     * Looks for patterns like "UPI Ref: ABC1234567", "Ref ID: XYZ789", etc.
-     */
-    private fun extractUpiRef(body: String): String {
-        val lowerBody = body.lowercase()
-
-        // Pattern 1: "UPI Ref: XXXXXXX" or "upi ref: XXXXXXX"
-        val refPattern1 = Pattern.compile(
-            "(?:upi\\s*ref|ref|transaction\\s*id)[\\s:]*([A-Za-z0-9]{10,})",
-            Pattern.CASE_INSENSITIVE
-        )
-        val matcher1 = refPattern1.matcher(lowerBody)
-        if (matcher1.find()) {
-            return matcher1.group(1).uppercase()
-        }
-
-        // Pattern 2: "Ref ID: XXXXXXX"
-        val refPattern2 = Pattern.compile(
-            "(?:ref\\s*id|txn\\s*id)[\\s:]*([A-Za-z0-9]{10,})",
-            Pattern.CASE_INSENSITIVE
-        )
-        val matcher2 = refPattern2.matcher(lowerBody)
-        if (matcher2.find()) {
-            return matcher2.group(1).uppercase()
-        }
-
-        // Pattern 3: Look for 10+ character alphanumeric string after "reference"
-        val refPattern3 = Pattern.compile(
-            "(?:reference|ref)[\\s:]*([A-Za-z0-9]{10,})",
-            Pattern.CASE_INSENSITIVE
-        )
-        val matcher3 = refPattern3.matcher(lowerBody)
-        if (matcher3.find()) {
-            return matcher3.group(1).uppercase()
-        }
-
-        // If no specific UPI ref found, use sender + timestamp hash as fallback
-        return "${sender.hashCode()}${System.currentTimeMillis()}".substring(0, 16).uppercase()
-    }
-
-    /**
-     * Extract amount in paise from email body.
-     * Looks for ₹, INR, Rs patterns with amounts.
-     */
-    private fun extractAmount(body: String): Long? {
-        val lowerBody = body.lowercase()
-        val amountPattern = Pattern.compile(
-            "(?:rs\\.?|inr|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)",
-            Pattern.CASE_INSENSITIVE
-        )
-        val matcher = amountPattern.matcher(lowerBody)
-        if (matcher.find()) {
-            val amountStr = matcher.group(1).replace(",", "")
-            return Transaction.parseAmount(amountStr)
-        }
-        return null
-    }
-
-    /**
      * Extract sender name from email body.
      * Looks for "From: ..." or "Sender: ..." patterns.
      */
@@ -139,15 +78,15 @@ class ImapParser : UpiParser {
         val fromPattern = Pattern.compile("(?:from|sender)[\\s:]+(.+?)(?:\\n|$)", Pattern.CASE_INSENSITIVE)
         val matcher = fromPattern.matcher(lowerBody)
         if (matcher.find()) {
-            val name = matcher.group(1).trim()
-            if (name.isNotEmpty() && name !in vpas) {
-                return name.capitalize()
+            val name = matcher.group(1)?.trim()
+            if (!name.isNullOrEmpty() && name !in vpas) {
+                return name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
             }
         }
 
         // Fallback: use first VPA display name
         return vpas.firstOrNull()?.let { vpa ->
-            vpa.split("@").first().capitalize()
+            vpa.split("@").first().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
         }
     }
 
@@ -162,15 +101,15 @@ class ImapParser : UpiParser {
         val toPattern = Pattern.compile("(?:to|paid\\s+to)[\\s:]+(.+?)(?:\\n|$)", Pattern.CASE_INSENSITIVE)
         val matcher = toPattern.matcher(lowerBody)
         if (matcher.find()) {
-            val name = matcher.group(1).trim()
-            if (name.isNotEmpty()) {
-                return name.capitalize()
+            val name = matcher.group(1)?.trim()
+            if (!name.isNullOrEmpty()) {
+                return name.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
             }
         }
 
         // Fallback: last VPA's display name
         return vpas.lastOrNull()?.let { vpa ->
-            vpa.split("@").first().capitalize()
+            vpa.split("@").first().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
         }
     }
 
@@ -228,50 +167,5 @@ class ImapParser : UpiParser {
             lowerBody.contains("gpay") || lowerBody.contains("google pay") -> "Google Pay"
             else -> null
         }
-    }
-
-    /**
-     * Determine if transaction is expense (DEBIT) or income (CREDIT).
-     * Same logic as BaseUpiParser.determineDirection().
-     */
-    private fun determineDirection(
-        senderVpa: String?,
-        receiverVpa: String?,
-        myVpas: Set<String>
-    ): Boolean {
-        val senderIsMe = senderVpa?.let { it in myVpas } ?: false
-        val receiverIsMe = receiverVpa?.let { it in myVpas } ?: false
-
-        if (senderIsMe && !receiverIsMe) return true  // I sent money
-        if (!senderIsMe && receiverIsMe) return false // I received money
-        return true // Default to expense
-    }
-
-    /**
-     * Compute SHA-256 hash of text for dedupe tracking.
-     * Same logic as BaseUpiParser.computeHash().
-     */
-    private fun computeHash(text: String): String {
-        return try {
-            MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
-                .joinToString("") { "%02x".format(it) }
-        } catch (e: Exception) {
-            text.hashCode().toString()
-        }
-    }
-
-    /**
-     * Extract VPA list from body.
-     */
-    private fun extractVpas(body: String): List<String> {
-        val matcher = Pattern.compile(
-            "[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+",
-            Pattern.CASE_INSENSITIVE
-        ).matcher(body)
-        val vpas = mutableListOf<String>()
-        while (matcher.find()) {
-            vpas.add(matcher.group().lowercase())
-        }
-        return vpas
     }
 }

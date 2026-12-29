@@ -2,6 +2,7 @@ package com.user.ledgerly.imap.parser
 
 import com.user.ledgerly.domain.model.TransactionType
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.regex.Pattern
 
 /**
@@ -38,19 +39,19 @@ interface EmailParser {
  * Base email parser with shared extraction logic and regex patterns.
  */
 abstract class BaseEmailParser : EmailParser {
-    protected val amountPattern = Pattern.compile(
+    protected val amountPattern: Pattern = Pattern.compile(
         "(?:rs\\.?|inr|₹)\\s*([0-9,]+(?:\\.[0-9]{1,2})?)",
         Pattern.CASE_INSENSITIVE
     )
-    protected val upiRefPattern = Pattern.compile(
+    protected val upiRefPattern: Pattern = Pattern.compile(
         "(?:upi\\s*ref|ref|utr|transaction\\s*id|txn\\s*id)[\\s:]*([A-Za-z0-9]{10,})",
         Pattern.CASE_INSENSITIVE
     )
-    protected val cardLast4Pattern = Pattern.compile(
+    protected val cardLast4Pattern: Pattern = Pattern.compile(
         "(?:card|ending)\\s*(?:xx|xxxx|\\*\\*)?(\\d{4})",
         Pattern.CASE_INSENSITIVE
     )
-    protected val accountLast4Pattern = Pattern.compile(
+    protected val accountLast4Pattern: Pattern = Pattern.compile(
         "(?:a/c|account|acct)\\s*(?:xx|xxxx|\\*\\*)?(\\d{4})",
         Pattern.CASE_INSENSITIVE
     )
@@ -58,7 +59,8 @@ abstract class BaseEmailParser : EmailParser {
     protected fun extractAmount(body: String): Long? {
         val matcher = amountPattern.matcher(body)
         if (matcher.find()) {
-            val amountStr = matcher.group(1).replace(",", "")
+            val group1 = matcher.group(1) ?: return null
+            val amountStr = group1.replace(",", "")
             return parseAmount(amountStr)
         }
         return null
@@ -77,7 +79,7 @@ abstract class BaseEmailParser : EmailParser {
     protected fun extractUpiRef(body: String): String? {
         val matcher = upiRefPattern.matcher(body)
         if (matcher.find()) {
-            return matcher.group(1).uppercase()
+            return matcher.group(1)?.uppercase()
         }
         return null
     }
@@ -145,7 +147,7 @@ abstract class BaseEmailParser : EmailParser {
             .trim()
             .split(" ")
             .filter { it.isNotBlank() }
-            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+            .joinToString(" ") { word -> word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() } }
     }
 }
 
@@ -155,7 +157,7 @@ abstract class BaseEmailParser : EmailParser {
 class HdfcEmailParser : BaseEmailParser() {
     override fun canParse(sender: String, subject: String, body: String): Boolean {
         val upper = sender.uppercase()
-        return upper.contains("HDFC") || upper.contains("HDFCBANK") || subject.contains("HDFC", true)
+        return upper.contains("HDFC") || upper.contains("HDFCBANK") || subject.contains("HDFC", ignoreCase = true)
     }
 
     override fun parse(sender: String, subject: String, body: String): ParsedEmailTransaction? {
@@ -179,8 +181,14 @@ class HdfcEmailParser : BaseEmailParser() {
         val toPattern = Pattern.compile("to\\s+([^@\\s]+\\s+)?([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)", Pattern.CASE_INSENSITIVE)
         val matcher = toPattern.matcher(body)
         if (matcher.find()) {
-            merchantRaw = matcher.group(0).replace("to ", "").trim()
-            merchantClean = normalizeMerchant(matcher.group(2))
+            val group0 = matcher.group(0)
+            if (group0 != null) {
+                merchantRaw = group0.replace("to ", "").trim()
+            }
+            val group2 = matcher.group(2)
+            if (group2 != null) {
+                merchantClean = normalizeMerchant(group2)
+            }
         }
 
         // Confidence score calculation
@@ -213,7 +221,7 @@ class HdfcEmailParser : BaseEmailParser() {
 class IciciEmailParser : BaseEmailParser() {
     override fun canParse(sender: String, subject: String, body: String): Boolean {
         val upper = sender.uppercase()
-        return upper.contains("ICICI") || upper.contains("ICICIBANK") || subject.contains("ICICI", true)
+        return upper.contains("ICICI") || upper.contains("ICICIBANK") || subject.contains("ICICI", ignoreCase = true)
     }
 
     override fun parse(sender: String, subject: String, body: String): ParsedEmailTransaction? {
@@ -237,8 +245,14 @@ class IciciEmailParser : BaseEmailParser() {
         val toPattern = Pattern.compile("to\\s+([^@\\s]+\\s+)?([a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+)", Pattern.CASE_INSENSITIVE)
         val matcher = toPattern.matcher(body)
         if (matcher.find()) {
-            merchantRaw = matcher.group(0).replace("to ", "").trim()
-            merchantClean = normalizeMerchant(matcher.group(2))
+            val group0 = matcher.group(0)
+            if (group0 != null) {
+                merchantRaw = group0.replace("to ", "").trim()
+            }
+            val group2 = matcher.group(2)
+            if (group2 != null) {
+                merchantClean = normalizeMerchant(group2)
+            }
         }
 
         var confidence = 0.5f
@@ -284,13 +298,15 @@ class GenericEmailParser : BaseEmailParser() {
         if (amountPaise > 0) confidence += 0.3f
         if (upiRef != null || cardLast4 != null) confidence += 0.2f
 
+        val merchantName = sender.split("@").first().replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+
         return ParsedEmailTransaction(
             upiRef = upiRef,
             cardLast4 = cardLast4,
             amountPaise = amountPaise,
             type = TransactionType.DEBIT,
             merchantRaw = sender,
-            merchantClean = sender.split("@").first().capitalize(),
+            merchantClean = merchantName,
             timestamp = System.currentTimeMillis(),
             accountLast4 = accountLast4,
             bankName = "Generic Email",
