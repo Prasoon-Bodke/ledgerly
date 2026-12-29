@@ -39,7 +39,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -312,7 +311,7 @@ fun ConnectEmailScreen(
                                         ),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                            .menuAnchor()
                                             .testTag("email_provider_dropdown")
                                     )
                                     ExposedDropdownMenu(

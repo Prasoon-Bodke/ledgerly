@@ -2,7 +2,10 @@ package com.user.ledgerly.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.user.ledgerly.domain.enums.BudgetRepository
+import com.user.ledgerly.domain.enums.CaptureRepository
 import com.user.ledgerly.domain.enums.CategoryRepository
+import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.domain.enums.TransactionFilter
 import com.user.ledgerly.domain.model.Category
 import com.user.ledgerly.domain.model.CategoryTotal
@@ -12,11 +15,14 @@ import com.user.ledgerly.domain.model.SavingTip
 import com.user.ledgerly.domain.model.SpendLimit
 import com.user.ledgerly.domain.model.Transaction
 import com.user.ledgerly.domain.usecase.BudgetSummary
+import com.user.ledgerly.domain.usecase.EvaluateBudgetAlertsUseCase
 import com.user.ledgerly.domain.usecase.GetAnalyticsSummary
 import com.user.ledgerly.domain.usecase.GetSavingsTips
 import com.user.ledgerly.domain.usecase.GetSpendLimit
+import com.user.ledgerly.domain.usecase.ObserveReviewQueue
 import com.user.ledgerly.domain.usecase.ObserveTransactions
 import com.user.ledgerly.domain.usecase.TodaySummary
+import com.user.ledgerly.imap.EmailAccountRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -51,7 +58,12 @@ sealed interface HomeUiState {
         val topTip: SavingTip? = null,
         val topCategories: List<CategoryTotal>,
         val recentTransactions: List<Transaction>,
-        val categoriesById: Map<Long, Category>
+        val categoriesById: Map<Long, Category>,
+        val isEmailConnected: Boolean = false,
+        val pendingReviewCount: Int = 0,
+        val manualMonthlyLimitPaise: Long? = null,
+        val warnThresholdPercent: Int = 80,
+        val notificationsAllowed: Boolean = true
     ) : HomeUiState
 }
 
@@ -61,7 +73,13 @@ class HomeViewModel @Inject constructor(
     observeTransactions: ObserveTransactions,
     categoryRepository: CategoryRepository,
     getSpendLimit: GetSpendLimit,
-    getSavingsTips: GetSavingsTips
+    getSavingsTips: GetSavingsTips,
+    emailAccountRepository: EmailAccountRepository,
+    observeReviewQueue: ObserveReviewQueue,
+    private val budgetRepository: BudgetRepository,
+    private val settingsRepository: SettingsRepository,
+    private val captureRepository: CaptureRepository,
+    private val evaluateBudgetAlerts: EvaluateBudgetAlertsUseCase
 ) : ViewModel() {
 
     private val availableMonths: List<MonthOption> = buildRecentMonths(6)
@@ -85,11 +103,30 @@ class HomeViewModel @Inject constructor(
         )
     }
 
+    private val limitFlow = combine(
+        budgetRepository.observeMonthlyLimit(),
+        settingsRepository.warnThresholdPercent,
+        captureRepository.notificationsAllowed()
+    ) { manualLimit, warnPercent, notifAllowed ->
+        Triple(manualLimit, warnPercent, notifAllowed)
+    }
+
     private val savingsFlow = combine(
         getSpendLimit(),
-        getSavingsTips()
-    ) { limit, tips ->
-        SavingsBundle(limit = limit, topTip = tips.firstOrNull())
+        getSavingsTips(),
+        emailAccountRepository.isConnected,
+        observeReviewQueue.observeCount(),
+        limitFlow
+    ) { limit, tips, isEmailConnected, pendingReviewCount, limitInfo ->
+        SavingsBundle(
+            limit = limit,
+            topTip = tips.firstOrNull(),
+            isEmailConnected = isEmailConnected,
+            pendingReviewCount = pendingReviewCount,
+            manualMonthlyLimitPaise = limitInfo.first,
+            warnThresholdPercent = limitInfo.second,
+            notificationsAllowed = limitInfo.third
+        )
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -131,7 +168,12 @@ class HomeViewModel @Inject constructor(
                 topTip = savings.topTip,
                 topCategories = analytics.categoryTotals.take(5),
                 recentTransactions = transactions,
-                categoriesById = categories.associateBy { it.id }
+                categoriesById = categories.associateBy { it.id },
+                isEmailConnected = savings.isEmailConnected,
+                pendingReviewCount = savings.pendingReviewCount,
+                manualMonthlyLimitPaise = savings.manualMonthlyLimitPaise,
+                warnThresholdPercent = savings.warnThresholdPercent,
+                notificationsAllowed = savings.notificationsAllowed
             )
         }
     }
@@ -146,6 +188,25 @@ class HomeViewModel @Inject constructor(
 
     fun onMonthSelected(monthKey: String) {
         selectedMonthKey.value = monthKey
+    }
+
+    fun setMonthlyLimit(limitPaise: Long) {
+        viewModelScope.launch {
+            budgetRepository.setMonthlyLimit(limitPaise)
+            evaluateBudgetAlerts()
+        }
+    }
+
+    fun clearMonthlyLimit() {
+        viewModelScope.launch {
+            budgetRepository.clearMonthlyLimit()
+        }
+    }
+
+    fun refreshNotificationsAllowed() {
+        viewModelScope.launch {
+            captureRepository.refreshPermissionStatus()
+        }
     }
 
     private fun formatComparison(
@@ -185,7 +246,12 @@ class HomeViewModel @Inject constructor(
 
 private data class SavingsBundle(
     val limit: SpendLimit,
-    val topTip: SavingTip?
+    val topTip: SavingTip?,
+    val isEmailConnected: Boolean = false,
+    val pendingReviewCount: Int = 0,
+    val manualMonthlyLimitPaise: Long? = null,
+    val warnThresholdPercent: Int = 80,
+    val notificationsAllowed: Boolean = true
 )
 
 private data class HomeAnalyticsBundle(

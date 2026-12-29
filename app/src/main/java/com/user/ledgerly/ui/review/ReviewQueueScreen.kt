@@ -24,8 +24,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -255,7 +253,7 @@ fun ReviewQueueScreen(
                                 verticalAlignment = Alignment.Top
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.MarkEmailUnread,
+                                    imageVector = Icons.Outlined.Email,
                                     contentDescription = null,
                                     tint = LedgerlyTheme.colors.onWarningContainer,
                                     modifier = Modifier.size(20.dp)
@@ -480,7 +478,7 @@ private fun ReviewQueueEmptyState(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Outlined.MarkEmailRead,
+                imageVector = Icons.Outlined.Check,
                 contentDescription = null,
                 tint = LedgerlyTheme.colorScheme.primary,
                 modifier = Modifier.size(52.dp)

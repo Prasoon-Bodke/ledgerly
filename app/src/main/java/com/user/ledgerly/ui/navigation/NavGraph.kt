@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,6 +98,8 @@ class AppNavViewModel @Inject constructor(
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
+    navigateToHomeEvent: Boolean = false,
+    onHomeEventConsumed: () -> Unit = {},
     navViewModel: AppNavViewModel = hiltViewModel()
 ) {
     val isOnboardingCompleted by navViewModel.isOnboardingCompleted.collectAsStateWithLifecycle()
@@ -112,13 +115,27 @@ fun AppNavHost(
         return
     }
 
-    val startDestination = if (isOnboardingCompleted == true) {
-        LedgerlyTab.Home.route
-    } else {
-        ONBOARDING_ROUTE
+    val initialStartDestination = remember {
+        if (isOnboardingCompleted == true) {
+            LedgerlyTab.Home.route
+        } else {
+            ONBOARDING_ROUTE
+        }
     }
 
     val navController = rememberNavController()
+    androidx.compose.runtime.LaunchedEffect(navigateToHomeEvent) {
+        if (navigateToHomeEvent) {
+            navController.navigate(LedgerlyTab.Home.route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onHomeEventConsumed()
+        }
+    }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val hideBottomBar = currentDestination?.route == ADD_TRANSACTION_ROUTE ||
@@ -196,7 +213,7 @@ fun AppNavHost(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = startDestination,
+            startDestination = initialStartDestination,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(ONBOARDING_ROUTE) {
@@ -226,14 +243,11 @@ fun AppNavHost(
                     onNavigateToBudgets = {
                         navController.navigate(BUDGETS_ROUTE)
                     },
-                    onNavigateToSavingsTips = {
-                        navController.navigate(SAVINGS_TIPS_ROUTE)
-                    },
-                    onNavigateToConnectEmail = {
-                        navController.navigate(CONNECT_EMAIL_ROUTE)
-                    },
                     onNavigateToReviewQueue = {
                         navController.navigate(REVIEW_QUEUE_ROUTE)
+                    },
+                    onNavigateToSavingsTips = {
+                        navController.navigate(SAVINGS_TIPS_ROUTE)
                     }
                 )
             }

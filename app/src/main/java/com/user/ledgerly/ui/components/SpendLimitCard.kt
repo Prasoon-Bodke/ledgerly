@@ -93,97 +93,96 @@ fun SpendLimitCard(
                     style = LedgerlyTheme.typography.bodyMedium,
                     color = LedgerlyTheme.colorScheme.onSurfaceVariant
                 )
-                return@Column
-            }
+            } else {
+                AmountText(
+                    amountPaise = limit.limitPaise,
+                    style = LedgerlyTheme.typography.displayMedium
+                )
 
-            AmountText(
-                amountPaise = limit.limitPaise,
-                style = LedgerlyTheme.typography.displayMedium
-            )
-
-            Text(
-                text = "Normal month ${formatIndianRupees(limit.baselineMonthlyPaise)} • " +
-                    "${limit.cutPercent}% cut",
-                style = LedgerlyTheme.typography.labelMedium,
-                color = LedgerlyTheme.colorScheme.onSurfaceVariant
-            )
-
-            val statusColor = when (limit.status) {
-                BudgetStatus.RED -> LedgerlyTheme.colorScheme.error
-                BudgetStatus.AMBER -> LedgerlyTheme.colors.warning
-                BudgetStatus.GREEN -> LedgerlyTheme.colorScheme.primary
-            }
-
-            LinearProgressIndicator(
-                progress = { (limit.percentUsed / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape),
-                color = statusColor,
-                trackColor = LedgerlyTheme.colorScheme.surfaceContainerHighest,
-                strokeCap = StrokeCap.Round
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
                 Text(
-                    text = "Spent ${formatIndianRupees(limit.spentPaise)}",
+                    text = "Normal month ${formatIndianRupees(limit.baselineMonthlyPaise)} • " +
+                        "${limit.cutPercent}% cut",
                     style = LedgerlyTheme.typography.labelMedium,
                     color = LedgerlyTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = "${limit.percentUsed.toInt()}% of limit",
-                    style = LedgerlyTheme.typography.labelMedium,
-                    color = statusColor
-                )
-            }
 
-            HorizontalDivider(
-                color = LedgerlyTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-            )
+                val statusColor = when (limit.status) {
+                    BudgetStatus.RED -> LedgerlyTheme.colorScheme.error
+                    BudgetStatus.AMBER -> LedgerlyTheme.colors.warning
+                    BudgetStatus.GREEN -> LedgerlyTheme.colorScheme.primary
+                }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterMd)
-            ) {
-                LimitStat(
-                    label = "Today",
-                    valuePaise = limit.todaySpentPaise,
-                    caption = "of ${formatIndianRupees(limit.dailyAllowancePaise)}",
-                    valueColor = if (limit.isTodayOverAllowance) {
-                        LedgerlyTheme.colorScheme.error
-                    } else {
-                        LedgerlyTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.weight(1f)
+                LinearProgressIndicator(
+                    progress = { (limit.percentUsed / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(CircleShape),
+                    color = statusColor,
+                    trackColor = LedgerlyTheme.colorScheme.surfaceContainerHighest,
+                    strokeCap = StrokeCap.Round
                 )
-                LimitStat(
-                    label = "Safe to spend",
-                    valuePaise = limit.safeToSpendPerDayPaise,
-                    caption = "per day left",
-                    valueColor = LedgerlyTheme.colors.credit,
-                    modifier = Modifier.weight(1f)
-                )
-            }
 
-            TextButton(
-                onClick = onSeeTips,
-                modifier = Modifier.testTag("spend_limit_see_tips")
-            ) {
-                Text(
-                    text = "Saving tips",
-                    style = LedgerlyTheme.typography.labelLarge,
-                    color = LedgerlyTheme.colorScheme.primary
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Spent ${formatIndianRupees(limit.spentPaise)}",
+                        style = LedgerlyTheme.typography.labelMedium,
+                        color = LedgerlyTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${limit.percentUsed.toInt()}% of limit",
+                        style = LedgerlyTheme.typography.labelMedium,
+                        color = statusColor
+                    )
+                }
+
+                HorizontalDivider(
+                    color = LedgerlyTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                 )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = LedgerlyTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterMd)
+                ) {
+                    LimitStat(
+                        label = "Today",
+                        valuePaise = limit.todaySpentPaise,
+                        caption = "of ${formatIndianRupees(limit.dailyAllowancePaise)}",
+                        valueColor = if (limit.isTodayOverAllowance) {
+                            LedgerlyTheme.colorScheme.error
+                        } else {
+                            LedgerlyTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    LimitStat(
+                        label = "Safe to spend",
+                        valuePaise = limit.safeToSpendPerDayPaise,
+                        caption = "per day left",
+                        valueColor = LedgerlyTheme.colors.credit,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                TextButton(
+                    onClick = onSeeTips,
+                    modifier = Modifier.testTag("spend_limit_see_tips")
+                ) {
+                    Text(
+                        text = "Saving tips",
+                        style = LedgerlyTheme.typography.labelLarge,
+                        color = LedgerlyTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = LedgerlyTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

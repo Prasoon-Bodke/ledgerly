@@ -58,9 +58,14 @@ import com.user.ledgerly.domain.model.SavingTipType
 import com.user.ledgerly.ui.components.AmountText
 import com.user.ledgerly.ui.components.CategoryIcon
 import com.user.ledgerly.ui.components.EmptyState
+import com.user.ledgerly.ui.components.MonthlyLimitBottomSheet
+import com.user.ledgerly.ui.components.MonthlyLimitCard
+import com.user.ledgerly.ui.components.NotificationExplainerDialog
+import com.user.ledgerly.ui.components.NotificationsOffBanner
 import com.user.ledgerly.ui.components.SavingTipCard
 import com.user.ledgerly.ui.components.SpendLimitCard
 import com.user.ledgerly.ui.components.TransactionRow
+import com.user.ledgerly.ui.components.openAppNotificationSettings
 import com.user.ledgerly.ui.theme.LedgerlySpacing
 import com.user.ledgerly.ui.theme.LedgerlyTheme
 
@@ -70,10 +75,32 @@ fun HomeRoute(
     onNavigateToAddTransaction: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToSavingsTips: () -> Unit = {},
+    onNavigateToReviewQueue: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var showLimitSheet by remember { mutableStateOf(false) }
+    var showNotifExplainer by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshNotificationsAllowed()
+    }
+
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshNotificationsAllowed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     HomeScreen(
         uiState = uiState,
         onMonthSelected = viewModel::onMonthSelected,
@@ -81,8 +108,42 @@ fun HomeRoute(
         onNavigateToAddTransaction = onNavigateToAddTransaction,
         onNavigateToBudgets = onNavigateToBudgets,
         onNavigateToSavingsTips = onNavigateToSavingsTips,
+        onNavigateToReviewQueue = onNavigateToReviewQueue,
+        onOpenLimitSheet = { showLimitSheet = true },
+        onOpenNotificationSettings = { openAppNotificationSettings(context) },
         modifier = modifier
     )
+
+    if (showLimitSheet && uiState is HomeUiState.Content) {
+        val content = uiState as HomeUiState.Content
+        val wasUnset = content.manualMonthlyLimitPaise == null
+        MonthlyLimitBottomSheet(
+            currentLimitPaise = content.manualMonthlyLimitPaise,
+            onDismiss = { showLimitSheet = false },
+            onSave = { limitPaise ->
+                viewModel.setMonthlyLimit(limitPaise)
+                if (wasUnset &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                    !content.notificationsAllowed
+                ) {
+                    showNotifExplainer = true
+                }
+            },
+            onClear = viewModel::clearMonthlyLimit
+        )
+    }
+
+    if (showNotifExplainer) {
+        NotificationExplainerDialog(
+            onAllow = {
+                showNotifExplainer = false
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onDismiss = { showNotifExplainer = false }
+        )
+    }
 }
 
 @Composable
@@ -93,6 +154,9 @@ fun HomeScreen(
     onNavigateToAddTransaction: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
     onNavigateToSavingsTips: () -> Unit = {},
+    onNavigateToReviewQueue: () -> Unit = {},
+    onOpenLimitSheet: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     when (uiState) {
@@ -285,6 +349,72 @@ fun HomeScreen(
                                 .clip(LedgerlyTheme.shapes.large)
                                 .clickable(onClick = onNavigateToBudgets)
                         )
+                    }
+                }
+
+                // Notifications off banner when budget alerts cannot be shown
+                if (!uiState.notificationsAllowed) {
+                    item {
+                        NotificationsOffBanner(onOpenSettings = onOpenNotificationSettings)
+                    }
+                }
+
+                // Manual monthly limit card (always visible on Home)
+                item {
+                    MonthlyLimitCard(
+                        limitPaise = uiState.manualMonthlyLimitPaise,
+                        spentPaise = uiState.totalSpentPaise,
+                        warnThresholdPercent = uiState.warnThresholdPercent,
+                        onSetOrEditClick = onOpenLimitSheet
+                    )
+                }
+
+                // Review queue entry — hidden entirely when no email account is connected
+                if (uiState.isEmailConnected) {
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(LedgerlyTheme.shapes.large)
+                                .clickable(onClick = onNavigateToReviewQueue),
+                            shape = LedgerlyTheme.shapes.large,
+                            colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(LedgerlySpacing.cardPadding),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "Review queue",
+                                        style = LedgerlyTheme.typography.titleMedium,
+                                        color = LedgerlyTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (uiState.pendingReviewCount > 0) {
+                                            "${uiState.pendingReviewCount} pending"
+                                        } else {
+                                            "Nothing to review"
+                                        },
+                                        style = LedgerlyTheme.typography.labelMedium,
+                                        color = if (uiState.pendingReviewCount > 0) {
+                                            LedgerlyTheme.colors.warning
+                                        } else {
+                                            LedgerlyTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = "Open review queue",
+                                    tint = LedgerlyTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
 

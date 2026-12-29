@@ -51,7 +51,9 @@ data class Transaction(
     val accountLast4: String? = null,
     val paymentApp: String? = null,
     val note: String? = null,
-    val isRecurring: Boolean = false
+    val isRecurring: Boolean = false,
+    val sourceId: String? = null,          // Additive: SHA-256(sender|smsTimestamp|body) for unique (source, sourceId) dedupe
+    val categoryLockedByUser: Boolean = false // Additive: true after manual category edit so bulk rule updates skip it
 )
 ```
 
@@ -163,7 +165,13 @@ data class MonthSummary(
     val totalIncomePaise: Long,
     val totalExpensePaise: Long,
     val netPaise: Long,
-    val transactionCount: Int
+    val transactionCount: Int,
+    // Additive fields for manual limit & explicit debit/credit breakdown
+    val spentPaise: Long = totalExpensePaise,
+    val receivedPaise: Long = totalIncomePaise,
+    val limitPaise: Long? = null,
+    val remainingPaise: Long? = null,
+    val usedPercent: Float? = null
 )
 ```
 
@@ -355,6 +363,10 @@ sealed interface BudgetRepository {
     suspend fun delete(id: Long): Int
     suspend fun deleteByMonth(month: String): Int
     suspend fun getOrCreateDefaults(month: String): List<Budget>
+    // Additive manual monthly limit API (null = not set)
+    fun observeMonthlyLimit(): Flow<Long?>
+    suspend fun setMonthlyLimit(limitPaise: Long)
+    suspend fun clearMonthlyLimit()
 }
 ```
 
@@ -372,6 +384,8 @@ sealed interface SettingsRepository {
     val defaultMonthlyBudgetPaise: Flow<Long>
     val dailySummaryEnabled: Flow<Boolean>
     val budgetAlertEnabled: Flow<Boolean>
+    val budgetAlertsEnabled: Flow<Boolean>   // Additive alias for budgetAlertEnabled (default true)
+    val warnThresholdPercent: Flow<Int>      // Additive: default 80, allowed 50..95
     val weeklyReportEnabled: Flow<Boolean>
     val isOnboardingCompleted: Flow<Boolean>
 
@@ -398,11 +412,18 @@ sealed interface CaptureRepository {
     val smsPermissionStatus: Flow<PermissionStatus>
     val notificationPermissionStatus: Flow<PermissionStatus>
     val contactsPermissionStatus: Flow<PermissionStatus>
+    fun notificationsAllowed(): Flow<Boolean> // Additive: checks system notifications + POST_NOTIFICATIONS (API 33+)
 
     // Capture status flows
     val isSmsCaptureActive: Flow<Boolean>
     val isNotificationCaptureActive: Flow<Boolean>
+    val isImapCaptureActive: Flow<Boolean>
     val lastCaptureTime: Flow<Long>
+    val lastInboxScanTime: Flow<Long>
+    val lastInboxScanResult: Flow<InboxScanResult?> // Additive: scanned/parsed/saved counts from last inbox scan
+    val importReport: Flow<ImportReport>              // Additive: accepted debit/credit, duplicates, rejected by reason
+    val lastEmailSyncTime: Flow<Long>
+    val inboxScanProgress: Flow<Int>
 
     // Actions
     suspend fun requestSmsPermission(): Boolean
@@ -413,6 +434,8 @@ sealed interface CaptureRepository {
     suspend fun startNotificationCapture()
     suspend fun stopNotificationCapture()
     suspend fun refreshPermissionStatus()
+    suspend fun scanInbox(daysBack: Int = 90): InboxScanResult
+    suspend fun resetSmsImport(): Int                 // Additive: deletes only source="SMS" rows & clears scan marker
 }
 ```
 
@@ -694,6 +717,83 @@ class ImportTransactions @Inject constructor(
 }
 ```
 **Usage:** Import CSV exported by ExportTransactions. Skips duplicates by UPI ref.
+
+---
+
+### TestEmailConnectionUseCase (Additive)
+```kotlin
+class TestEmailConnectionUseCase @Inject constructor(
+    private val imapManager: ImapManager
+) {
+    sealed class Result {
+        data object Success : Result()
+        data class Failure(
+            val error: ImapError, // WrongPassword | ImapDisabled | NoNetwork | Timeout | Unknown
+            val message: String
+        ) : Result()
+    }
+
+    suspend operator fun invoke(credentials: EmailAccountRepository.EmailCredentials): Result
+}
+```
+**Usage:** Tests IMAP SSL connection (`imap.gmail.com:993`) without persisting credentials and returns a typed `ImapError` with `ImapErrorReason` (`WRONG_PASSWORD`, `IMAP_DISABLED`, `NO_NETWORK`, `NO_INTERNET_PERMISSION`, `TIMEOUT`, `WORKSPACE_APP_PASSWORD_BLOCKED`, `UNKNOWN`) and precise user-facing message.
+
+---
+
+### ObserveCategories (Additive)
+```kotlin
+class ObserveCategories @Inject constructor(
+    private val categoryRepository: CategoryRepository
+) {
+    operator fun invoke(): Flow<List<Category>>
+}
+```
+**Usage:** Observes all categories (system defaults plus user-created) for category pickers.
+
+---
+
+### UpdateTransactionCategory (Additive)
+```kotlin
+class UpdateTransactionCategory @Inject constructor(
+    private val transactionRepository: TransactionRepository,
+    private val merchantRuleRepository: MerchantRuleRepository
+) {
+    data class Result(val updatedCount: Int, val ruleSaved: Boolean)
+
+    suspend operator fun invoke(
+        transactionId: Long,
+        categoryId: Long,
+        applyToSameMerchant: Boolean
+    ): Result
+}
+```
+**Usage:** Updates the transaction's category and sets `categoryLockedByUser = true`. When `applyToSameMerchant` is true and the counterparty is not unknown, creates/updates a `MerchantRule` for that counterparty and updates all existing unlocked transactions matching that counterparty.
+
+---
+
+### EvaluateBudgetAlertsUseCase (Additive)
+```kotlin
+@Singleton
+class EvaluateBudgetAlertsUseCase @Inject constructor(
+    private val transactionRepository: TransactionRepository,
+    private val budgetRepository: BudgetRepository,
+    private val settingsRepository: SettingsRepository,
+    private val alertStateDao: BudgetAlertStateDao,
+    private val notifier: BudgetAlertNotifier
+) {
+    sealed class Result {
+        data object None : Result()
+        data class Fired(val level: BudgetAlertLevel, val spentPaise: Long, val limitPaise: Long) : Result()
+        data class Skipped(val reason: String) : Result()
+    }
+
+    suspend operator fun invoke(
+        triggerTimestampMs: Long? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ): Result
+}
+```
+**Usage:** Single entry point for budget alert evaluation. Tracks fired state per `(monthKey, limitPaise, level)` in `budget_alert_state` (`WARN` / `LIMIT`). Fires only `LIMIT` (and marks `WARN` fired) when crossing both thresholds at once. Re-arms automatically when the limit changes or a new IST month starts. Never fires for credits or transactions outside the current IST month. Channel: `budget_alerts` (high importance), `PendingIntent` with `FLAG_IMMUTABLE` and `EXTRA_NAVIGATE_TO_HOME`.
 
 ---
 

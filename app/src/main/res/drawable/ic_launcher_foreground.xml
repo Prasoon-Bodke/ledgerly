@@ -1,17 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Simple vector foreground: a ledger/rupee glyph on transparent background.
-     Drawn within the adaptive icon safe zone (66/108 of the canvas). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Rupee symbol path -->
+
+    <!-- Ledger card: rect x=33 y=30 width=34 height=42 rx=5 fill=#FFFFFF -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M43,34 L65,34 L65,38.5 L57.5,38.5 C59.6,40.3 60.9,42.7 61.2,45.5 L65,45.5 L65,50 L61.2,50 C60.4,55.6 55.9,59.5 50.2,59.6 L61.5,74 L55.4,74 L44.3,59.7 L44.3,55.2 L49.4,55.2 C52.6,55.2 55.1,53.2 55.8,50 L44.3,50 L44.3,45.5 L55.7,45.5 C54.9,42.5 52.5,40.7 49.2,40.7 L43,40.7 Z" />
-    <!-- Ledger underline -->
+        android:pathData="M38,30 L62,30 A5,5 0 0,1 67,35 L67,67 A5,5 0 0,1 62,72 L38,72 A5,5 0 0,1 33,67 L33,35 A5,5 0 0,1 38,30 Z" />
+
+    <!-- Top ledger line: rect x=39 y=37.5 width=22 height=3 rx=1.5 fill=#0F766E -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M40,80 L68,80 L68,84 L40,84 Z" />
+        android:fillColor="#FF0F766E"
+        android:pathData="M40.5,37.5 L59.5,37.5 A1.5,1.5 0 0,1 59.5,40.5 L40.5,40.5 A1.5,1.5 0 0,1 40.5,37.5 Z" />
+
+    <!-- Middle ledger line: rect x=39 y=45.5 width=22 height=3 rx=1.5 fill=#0F766E opacity=0.6 -->
+    <path
+        android:fillColor="#990F766E"
+        android:pathData="M40.5,45.5 L59.5,45.5 A1.5,1.5 0 0,1 59.5,48.5 L40.5,48.5 A1.5,1.5 0 0,1 40.5,45.5 Z" />
+
+    <!-- Bottom ledger line: rect x=39 y=53.5 width=10 height=3 rx=1.5 fill=#0F766E opacity=0.6 -->
+    <path
+        android:fillColor="#990F766E"
+        android:pathData="M40.5,53.5 L47.5,53.5 A1.5,1.5 0 0,1 47.5,56.5 L40.5,56.5 A1.5,1.5 0 0,1 40.5,53.5 Z" />
+
+    <!-- Coin: circle cx=65 cy=67 r=12 fill=#F59E0B stroke=#0F766E stroke-width=2.5 -->
+    <path
+        android:fillColor="#FFF59E0B"
+        android:strokeColor="#FF0F766E"
+        android:strokeWidth="2.5"
+        android:pathData="M65,55 A12,12 0 1,0 65,79 A12,12 0 1,0 65,55 Z" />
+
+    <!-- Rupee symbol strokes: fill=none stroke=#FFFFFF stroke-width=1.8 round caps/joins -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M59.5,60 H70.5 M59.5,64 H70.5" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M61,60 H64.5 A4,4 0 0,1 64.5,68 H61 L68,74.5" />
+
 </vector>

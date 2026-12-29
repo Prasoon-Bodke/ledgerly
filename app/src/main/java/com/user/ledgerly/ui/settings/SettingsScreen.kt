@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
@@ -94,6 +93,16 @@ fun SettingsRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var showLimitSheet by remember { mutableStateOf(false) }
+    var showNotifExplainer by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.onNotificationAccessUpdated(
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        )
+    }
 
     fun isNotificationAccessEnabled(): Boolean {
         return NotificationManagerCompat.getEnabledListenerPackages(context)
@@ -184,6 +193,18 @@ fun SettingsRoute(
             }
         },
         onThemeSelected = viewModel::onThemeSelected,
+        onOpenLimitSheet = { showLimitSheet = true },
+        onToggleBudgetAlerts = viewModel::onToggleBudgetAlerts,
+        onWarnThresholdSelected = viewModel::onWarnThresholdSelected,
+        onOpenAppNotificationSettings = {
+            com.user.ledgerly.ui.components.openAppNotificationSettings(context)
+        },
+        onSendTestBudgetAlert = {
+            viewModel.sendTestBudgetAlert()
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("Test budget alert sent.")
+            }
+        },
         onDataAction = { message ->
             coroutineScope.launch {
                 snackbarHostState.showSnackbar(message)
@@ -191,6 +212,37 @@ fun SettingsRoute(
         },
         modifier = modifier
     )
+
+    if (showLimitSheet && uiState is SettingsUiState.Content) {
+        val content = uiState as SettingsUiState.Content
+        val wasUnset = content.manualMonthlyLimitPaise == null
+        com.user.ledgerly.ui.components.MonthlyLimitBottomSheet(
+            currentLimitPaise = content.manualMonthlyLimitPaise,
+            onDismiss = { showLimitSheet = false },
+            onSave = { limitPaise ->
+                viewModel.setMonthlyLimit(limitPaise)
+                if (wasUnset &&
+                    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                    !content.notificationsAllowed
+                ) {
+                    showNotifExplainer = true
+                }
+            },
+            onClear = viewModel::clearMonthlyLimit
+        )
+    }
+
+    if (showNotifExplainer) {
+        com.user.ledgerly.ui.components.NotificationExplainerDialog(
+            onAllow = {
+                showNotifExplainer = false
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onDismiss = { showNotifExplainer = false }
+        )
+    }
 }
 
 @Composable
@@ -209,6 +261,11 @@ fun SettingsScreen(
     onOpenNotificationAccess: () -> Unit = {},
     onOpenBatteryOptimizationSettings: () -> Unit = {},
     onThemeSelected: (Int) -> Unit = {},
+    onOpenLimitSheet: () -> Unit = {},
+    onToggleBudgetAlerts: (Boolean) -> Unit = {},
+    onWarnThresholdSelected: (Int) -> Unit = {},
+    onOpenAppNotificationSettings: () -> Unit = {},
+    onSendTestBudgetAlert: () -> Unit = {},
     onDataAction: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -376,23 +433,25 @@ fun SettingsScreen(
                                 onClick = onNavigateToConnectEmail,
                                 testTag = "row_email_connect"
                             )
-                            SectionDivider()
-                            SettingsStatusRow(
-                                icon = Icons.Outlined.MarkEmailUnread,
-                                title = "Review queue",
-                                statusText = if (uiState.pendingReviewCount > 0) {
-                                    "${uiState.pendingReviewCount} pending"
-                                } else {
-                                    "All caught up"
-                                },
-                                statusColor = if (uiState.pendingReviewCount > 0) {
-                                    LedgerlyTheme.colors.warning
-                                } else {
-                                    LedgerlyTheme.colorScheme.onSurfaceVariant
-                                },
-                                onClick = onNavigateToReviewQueue,
-                                testTag = "row_review_queue"
-                            )
+                            if (uiState.isEmailConnected) {
+                                SectionDivider()
+                                SettingsStatusRow(
+                                    icon = Icons.Outlined.Notifications,
+                                    title = "Review queue",
+                                    statusText = if (uiState.pendingReviewCount > 0) {
+                                        "${uiState.pendingReviewCount} pending"
+                                    } else {
+                                        "Nothing to review"
+                                    },
+                                    statusColor = if (uiState.pendingReviewCount > 0) {
+                                        LedgerlyTheme.colors.warning
+                                    } else {
+                                        LedgerlyTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    onClick = onNavigateToReviewQueue,
+                                    testTag = "row_review_queue"
+                                )
+                            }
                             SectionDivider()
                             SettingsStatusRow(
                                 icon = Icons.Outlined.Info,
@@ -465,9 +524,19 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 5. Saving
+                    // 5. Saving & Budget alerts
                     item {
                         SettingsSection(title = "Saving", containerColor = containerColor) {
+                            SettingsActionRow(
+                                icon = Icons.Outlined.Star,
+                                title = "Monthly limit",
+                                trailingText = uiState.manualMonthlyLimitPaise?.let {
+                                    com.user.ledgerly.ui.components.formatIndianRupees(it)
+                                } ?: "Not set",
+                                onClick = onOpenLimitSheet,
+                                testTag = "row_monthly_limit"
+                            )
+                            SectionDivider()
                             SettingsActionRow(
                                 icon = Icons.Outlined.Star,
                                 title = "Spending limit & saving tips",
@@ -475,6 +544,80 @@ fun SettingsScreen(
                                 onClick = onNavigateToSavingsTips,
                                 testTag = "row_savings_tips"
                             )
+                        }
+                    }
+
+                    // 5b. Budget alerts
+                    item {
+                        SettingsSection(title = "Budget alerts", containerColor = containerColor) {
+                            if (!uiState.notificationsAllowed) {
+                                com.user.ledgerly.ui.components.NotificationsOffBanner(
+                                    onOpenSettings = onOpenAppNotificationSettings,
+                                    modifier = Modifier.padding(LedgerlySpacing.cardPadding)
+                                )
+                                SectionDivider()
+                            }
+                            SettingsSwitchRow(
+                                icon = Icons.Outlined.Notifications,
+                                title = "Alert me",
+                                subtitle = "Always alert at 100%",
+                                checked = uiState.budgetAlertsEnabled,
+                                onCheckedChange = onToggleBudgetAlerts,
+                                testTag = "switch_budget_alerts"
+                            )
+                            SectionDivider()
+                            Column(
+                                modifier = Modifier.padding(LedgerlySpacing.cardPadding),
+                                verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterSm)
+                            ) {
+                                Text(
+                                    text = "Warn me at",
+                                    style = LedgerlyTheme.typography.bodyMedium,
+                                    color = LedgerlyTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(LedgerlyTheme.shapes.medium)
+                                        .background(segmentedBg)
+                                        .padding(LedgerlySpacing.gutterXs),
+                                    horizontalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterXs)
+                                ) {
+                                    listOf(50, 70, 80, 90).forEach { percent ->
+                                        val selected = uiState.warnThresholdPercent == percent
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 36.dp)
+                                                .clip(LedgerlyTheme.shapes.small)
+                                                .background(if (selected) containerColor else Color.Transparent)
+                                                .clickable { onWarnThresholdSelected(percent) }
+                                                .testTag("warn_threshold_$percent"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "$percent%",
+                                                style = LedgerlyTheme.typography.labelMedium,
+                                                color = if (selected) {
+                                                    LedgerlyTheme.colorScheme.primary
+                                                } else {
+                                                    LedgerlyTheme.colorScheme.onSurfaceVariant
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (com.user.ledgerly.BuildConfig.DEBUG) {
+                                SectionDivider()
+                                SettingsActionRow(
+                                    icon = Icons.Outlined.Notifications,
+                                    title = "Send test budget alert",
+                                    trailingText = "Debug",
+                                    onClick = onSendTestBudgetAlert,
+                                    testTag = "row_send_test_budget_alert"
+                                )
+                            }
                         }
                     }
 
