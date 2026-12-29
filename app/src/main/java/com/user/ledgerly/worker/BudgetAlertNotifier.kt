@@ -30,7 +30,8 @@ interface BudgetAlertNotifier {
         level: BudgetAlertLevel,
         spentPaise: Long,
         limitPaise: Long,
-        warnThresholdPercent: Int
+        warnThresholdPercent: Int,
+        scopeLabel: String = "Overall"
     ): Boolean
 }
 
@@ -80,14 +81,15 @@ class AndroidBudgetAlertNotifier @Inject constructor(
         level: BudgetAlertLevel,
         spentPaise: Long,
         limitPaise: Long,
-        warnThresholdPercent: Int
+        warnThresholdPercent: Int,
+        scopeLabel: String
     ): Boolean {
         if (!areNotificationsAllowed()) return false
         return try {
             ensureChannel()
             val title = when (level) {
-                BudgetAlertLevel.LIMIT -> "Budget limit reached"
-                BudgetAlertLevel.WARN -> "${warnThresholdPercent}% of your budget used"
+                BudgetAlertLevel.LIMIT -> "$scopeLabel budget reached"
+                BudgetAlertLevel.WARN -> "$scopeLabel budget: ${warnThresholdPercent}% used"
             }
             val text = "Rs ${formatIndianRupees(spentPaise)} of Rs ${formatIndianRupees(limitPaise)} spent this month"
 
@@ -95,9 +97,11 @@ class AndroidBudgetAlertNotifier @Inject constructor(
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_NAVIGATE_TO_HOME, true)
             }
+            val notificationId = (scopeLabel.hashCode() and 0x7fff) +
+                if (level == BudgetAlertLevel.LIMIT) NOTIF_ID_LIMIT else NOTIF_ID_WARN
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                NOTIFICATION_REQUEST_CODE,
+                notificationId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -111,10 +115,7 @@ class AndroidBudgetAlertNotifier @Inject constructor(
                 .setContentIntent(pendingIntent)
                 .build()
 
-            NotificationManagerCompat.from(context).notify(
-                if (level == BudgetAlertLevel.LIMIT) NOTIF_ID_LIMIT else NOTIF_ID_WARN,
-                notification
-            )
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to post budget alert: ${e::class.java.simpleName}")
@@ -128,7 +129,6 @@ class AndroidBudgetAlertNotifier @Inject constructor(
         private const val CHANNEL_NAME = "Budget Alerts"
         private const val CHANNEL_DESC = "Alerts when monthly spending crosses your limit"
         const val EXTRA_NAVIGATE_TO_HOME = "extra_navigate_to_home"
-        private const val NOTIFICATION_REQUEST_CODE = 2001
         private const val NOTIF_ID_WARN = 2001
         private const val NOTIF_ID_LIMIT = 2002
 

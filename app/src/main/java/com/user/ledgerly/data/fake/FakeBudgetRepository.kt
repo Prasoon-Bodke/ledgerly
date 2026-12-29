@@ -114,4 +114,26 @@ class FakeBudgetRepository @Inject constructor(
     override suspend fun clearMonthlyLimit() {
         _monthlyLimitPaise.value = null
     }
+
+    private val _categoryLimits = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    override fun observeCategoryBudgets(): Flow<List<com.user.ledgerly.domain.model.CategoryBudget>> =
+        _categoryLimits.map { map ->
+            map.entries.map { (catId, limit) ->
+                com.user.ledgerly.domain.model.CategoryBudget(categoryId = catId, limitPaise = limit)
+            }
+        }
+
+    override suspend fun setCategoryLimit(categoryId: Long, limitPaise: Long) {
+        if (categoryId <= 0L) return
+        _categoryLimits.value = if (limitPaise > 0L) {
+            _categoryLimits.value + (categoryId to limitPaise)
+        } else {
+            _categoryLimits.value - categoryId
+        }
+    }
+
+    override suspend fun clearCategoryLimit(categoryId: Long) {
+        _categoryLimits.value = _categoryLimits.value - categoryId
+    }
 }

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.user.ledgerly.BuildConfig
 import com.user.ledgerly.capture.RealCaptureRepository
 import com.user.ledgerly.data.dao.CategoryDao
+import com.user.ledgerly.data.dao.ReviewItemDao
 import com.user.ledgerly.data.db.AppDatabase
 import com.user.ledgerly.data.fake.FakeAppLockManager
 import com.user.ledgerly.data.fake.FakeBudgetRepository
@@ -21,8 +22,10 @@ import com.user.ledgerly.data.repository.BudgetRepositoryImpl
 import com.user.ledgerly.data.repository.CategoryRepositoryImpl
 import com.user.ledgerly.data.repository.CsvExportRepository
 import com.user.ledgerly.data.repository.CsvImportExportRepository
+import com.user.ledgerly.data.repository.DataStoreSettingsRepository
 import com.user.ledgerly.data.repository.MerchantRuleRepositoryImpl
 import com.user.ledgerly.data.repository.RealAppLockManager
+import com.user.ledgerly.data.repository.RoomReviewQueueRepository
 import com.user.ledgerly.data.repository.TransactionRepositoryImpl
 import com.user.ledgerly.domain.enums.AppLockManager
 import com.user.ledgerly.domain.enums.BudgetRepository
@@ -32,11 +35,15 @@ import com.user.ledgerly.domain.enums.MerchantRuleRepository
 import com.user.ledgerly.domain.enums.ReviewQueueRepository
 import com.user.ledgerly.domain.enums.SettingsRepository
 import com.user.ledgerly.domain.enums.TransactionRepository
+import com.user.ledgerly.imap.DataStoreEmailAllowlistRepository
 import com.user.ledgerly.imap.EmailAccountRepository
+import com.user.ledgerly.imap.EmailAllowlistRepository
 import com.user.ledgerly.imap.EmailCredentialStore
 import com.user.ledgerly.imap.ImapManager
 import com.user.ledgerly.imap.RealEmailAccountRepository
 import com.user.ledgerly.parser.ParserManager
+import com.user.ledgerly.worker.AndroidBudgetAlertNotifier
+import com.user.ledgerly.worker.BudgetAlertNotifier
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -49,7 +56,8 @@ private val Context.csvMappingPrefs: DataStore<Preferences> by
 
 /**
  * The single place that binds domain interfaces to implementations.
- * The USE_FAKE_REPOSITORIES flag decides between demo data and Room.
+ * Real Room / DataStore implementations are always used unless
+ * `BuildConfig.USE_FAKE_REPOSITORIES` is explicitly enabled.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -87,7 +95,15 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideSettingsRepository(): SettingsRepository = FakeSettingsRepository()
+    fun provideSettingsRepository(
+        real: DataStoreSettingsRepository
+    ): SettingsRepository {
+        return if (BuildConfig.USE_FAKE_REPOSITORIES) {
+            FakeSettingsRepository()
+        } else {
+            real
+        }
+    }
 
     @Provides
     @Singleton
@@ -116,9 +132,8 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepository {
-        return MerchantRuleRepositoryImpl(db.merchantRuleDao())
-    }
+    fun provideMerchantRuleRepository(db: AppDatabase): MerchantRuleRepository =
+        MerchantRuleRepositoryImpl(db.merchantRuleDao())
 
     @Provides
     @Singleton
@@ -137,10 +152,14 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
+    fun provideReviewItemDao(db: AppDatabase): ReviewItemDao =
+        db.reviewItemDao()
+
+    @Provides
+    @Singleton
     fun provideBudgetAlertNotifier(
         @ApplicationContext context: Context
-    ): com.user.ledgerly.worker.BudgetAlertNotifier =
-        com.user.ledgerly.worker.AndroidBudgetAlertNotifier(context)
+    ): BudgetAlertNotifier = AndroidBudgetAlertNotifier(context)
 
     @Provides
     @Singleton
@@ -153,45 +172,55 @@ object RepositorySelectorModule {
 
     @Provides
     @Singleton
-    fun provideAccountRepository(db: AppDatabase): AccountRepository {
-        return AccountRepository(db.accountDao())
-    }
+    fun provideAccountRepository(db: AppDatabase): AccountRepository =
+        AccountRepository(db.accountDao())
 
     @Provides
     @Singleton
     fun provideCsvImportExportRepository(
         db: AppDatabase,
         @ApplicationContext context: Context
-    ): CsvImportExportRepository {
-        return CsvImportExportRepository(db.transactionDao(), context)
-    }
+    ): CsvImportExportRepository = CsvImportExportRepository(db.transactionDao(), context)
 
     @Provides
     @Singleton
-    fun provideCsvExportRepository(db: AppDatabase): CsvExportRepository {
-        return CsvExportRepository(db.transactionDao())
-    }
+    fun provideCsvExportRepository(db: AppDatabase): CsvExportRepository =
+        CsvExportRepository(db.transactionDao())
 
     @Provides
     @Singleton
-    fun provideCsvMappingDataStore(@ApplicationContext context: Context): DataStore<Preferences> {
-        return context.csvMappingPrefs
-    }
+    fun provideCsvMappingDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        context.csvMappingPrefs
+
+    @Provides
+    @Singleton
+    fun provideEmailAllowlistRepository(
+        real: DataStoreEmailAllowlistRepository
+    ): EmailAllowlistRepository = real
 
     @Provides
     @Singleton
     fun provideEmailAccountRepository(
         imapManager: ImapManager,
-        credentialStore: EmailCredentialStore
+        credentialStore: EmailCredentialStore,
+        @ApplicationContext context: Context
     ): EmailAccountRepository {
         return if (BuildConfig.USE_FAKE_REPOSITORIES) {
             FakeEmailAccountRepository()
         } else {
-            RealEmailAccountRepository(imapManager, credentialStore)
+            RealEmailAccountRepository(imapManager, credentialStore, context)
         }
     }
 
     @Provides
     @Singleton
-    fun provideReviewQueueRepository(): ReviewQueueRepository = FakeReviewQueueRepository()
+    fun provideReviewQueueRepository(
+        roomRepo: RoomReviewQueueRepository
+    ): ReviewQueueRepository {
+        return if (BuildConfig.USE_FAKE_REPOSITORIES) {
+            FakeReviewQueueRepository()
+        } else {
+            roomRepo
+        }
+    }
 }

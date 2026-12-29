@@ -202,7 +202,8 @@ class EvaluateBudgetAlertsUseCaseTest {
             level: BudgetAlertLevel,
             spentPaise: Long,
             limitPaise: Long,
-            warnThresholdPercent: Int
+            warnThresholdPercent: Int,
+            scopeLabel: String
         ): Boolean {
             posted.add(level)
             return true

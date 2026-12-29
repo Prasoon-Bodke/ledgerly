@@ -5,23 +5,24 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.user.ledgerly.data.dao.TransactionDao
+import com.user.ledgerly.data.repository.DataStoreSettingsRepository
+import com.user.ledgerly.data.repository.RoomReviewQueueRepository
 import com.user.ledgerly.domain.enums.TransactionRepository
-import com.user.ledgerly.domain.model.Transaction
-import com.user.ledgerly.domain.model.TransactionType
 import com.user.ledgerly.domain.usecase.EmailValidation
-import com.user.ledgerly.parser.ParserManager
+import com.user.ledgerly.domain.usecase.EvaluateBudgetAlertsUseCase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.security.MessageDigest
 import java.util.Date
 import java.util.Properties
 import javax.inject.Inject
@@ -33,13 +34,10 @@ import javax.mail.MessagingException
 import javax.mail.NoSuchProviderException
 import javax.mail.Session
 import javax.mail.Store
+import javax.mail.internet.MimeMultipart
 import javax.mail.search.ComparisonTerm
 import javax.mail.search.ReceivedDateTerm
-import javax.mail.search.SearchTerm
 
-/**
- * Precise IMAP error reason codes.
- */
 enum class ImapErrorReason {
     WRONG_PASSWORD,
     IMAP_DISABLED,
@@ -50,9 +48,6 @@ enum class ImapErrorReason {
     UNKNOWN
 }
 
-/**
- * Typed IMAP error categories so the UI can show actionable messages.
- */
 sealed class ImapError(val reason: ImapErrorReason, val userMessage: String) {
     data class WrongPassword(
         val detail: String = "Wrong email or app password. Use a 16-character Gmail app password."
@@ -88,10 +83,6 @@ sealed class ImapConnectionResult {
     data class Failure(val error: ImapError) : ImapConnectionResult()
 }
 
-/**
- * Maps JavaMail / network exceptions to typed [ImapError] values.
- * Pure helper so it can be unit tested cleanly.
- */
 object ImapErrorClassifier {
     fun classify(throwable: Throwable): ImapError {
         val message = buildString {
@@ -103,7 +94,7 @@ object ImapErrorClassifier {
         }.lowercase()
 
         if (throwable is SecurityException ||
-            message.contains("permission denied") && message.contains("internet")
+            (message.contains("permission denied") && message.contains("internet"))
         ) {
             return ImapError.NoInternetPermission()
         }
@@ -137,108 +128,56 @@ object ImapErrorClassifier {
             is UnknownHostException,
             is ConnectException,
             is NoRouteToHostException -> ImapError.NoNetwork()
-            is IOException -> {
-                if (message.contains("timed out") || message.contains("timeout")) {
-                    ImapError.Timeout()
-                } else {
-                    ImapError.NoNetwork()
-                }
+            is IOException -> if (message.contains("timed out") || message.contains("timeout")) {
+                ImapError.Timeout()
+            } else {
+                ImapError.NoNetwork()
             }
             is NoSuchProviderException -> ImapError.Unknown("IMAP SSL provider is unavailable.")
-            is MessagingException -> {
-                when {
-                    message.contains("timed out") || message.contains("timeout") -> ImapError.Timeout()
-                    message.contains("unable to connect") ||
-                        message.contains("unknownhost") ||
-                        message.contains("network is unreachable") ||
-                        message.contains("failed to connect") -> ImapError.NoNetwork()
-                    else -> ImapError.Unknown("Email server error. Please check your settings.")
-                }
+            is MessagingException -> when {
+                message.contains("timed out") || message.contains("timeout") -> ImapError.Timeout()
+                message.contains("unable to connect") ||
+                    message.contains("unknownhost") ||
+                    message.contains("network is unreachable") ||
+                    message.contains("failed to connect") -> ImapError.NoNetwork()
+                else -> ImapError.Unknown("Email server error. Please check your settings.")
             }
             else -> ImapError.Unknown("Unexpected email error (${throwable::class.java.simpleName}).")
         }
     }
 }
 
-/**
- * Read-only IMAP email capture for Ledgerly.
- * Fetches emails from allowlisted senders since last sync,
- * parses UPI transactions, inserts deduplicated into DB.
- *
- * Key design goals:
- * - Never logs raw email content or passwords
- * - Uses app password via Android Keystore
- * - Only INBOX folder, headers + text body
- * - No attachments processed
- * - Deduplication via UPI ref unique index
- */
 @Singleton
 class ImapManager @Inject constructor(
-    private val parserManager: ParserManager,
     private val transactionRepository: TransactionRepository,
+    private val transactionDao: TransactionDao,
+    private val reviewQueueRepository: RoomReviewQueueRepository,
+    private val allowlistRepository: EmailAllowlistRepository,
     private val credentialStore: EmailCredentialStore,
+    private val settingsRepository: DataStoreSettingsRepository,
+    private val evaluateBudgetAlerts: EvaluateBudgetAlertsUseCase,
     @ApplicationContext private val appContext: Context
 ) {
 
-    // Allowlist of sender domains/VPA patterns that are trusted
-    private val senderAllowlist = setOf(
-        "gmail.com",
-        "outlook.com",
-        "hotmail.com",
-        "rediffmail.com",
-        "yahoo.co.in",
-        "ymail.com",
-        "hdfcbank.net",
-        "hdfcbank.com",
-        "icicibank.com",
-        "sbi.co.in",
-        "axisbank.com",
-        "kotak.com"
-    )
-
-    // IMAP configuration per provider
     private val imapConfigs = mapOf(
-        "gmail" to ImapConfig(
-            host = "imap.gmail.com",
-            port = 993,
-            ssl = true,
-            auth = "PLAIN"
-        ),
-        "outlook" to ImapConfig(
-            host = "outlook.office365.com",
-            port = 993,
-            ssl = true,
-            auth = "PLAIN"
-        )
+        "gmail" to ImapConfig(host = "imap.gmail.com", port = 993, ssl = true),
+        "outlook" to ImapConfig(host = "outlook.office365.com", port = 993, ssl = true)
     )
 
-    // State flows
     private val _isConnected = MutableStateFlow(false)
     private val _isSyncing = MutableStateFlow(false)
     private val _lastSyncTime = MutableStateFlow(0L)
     private val _syncStatus =
         MutableStateFlow<EmailAccountRepository.SyncStatus>(EmailAccountRepository.SyncStatus.Idle)
+    private val _lastSyncReport = MutableStateFlow<SyncReport?>(null)
 
     val isConnected: Flow<Boolean> = _isConnected.asStateFlow()
     val isSyncing: Flow<Boolean> = _isSyncing.asStateFlow()
     val lastSyncTime: Flow<Long> = _lastSyncTime.asStateFlow()
     val syncStatus: Flow<EmailAccountRepository.SyncStatus> = _syncStatus.asStateFlow()
+    val lastSyncReport: Flow<SyncReport?> = _lastSyncReport.asStateFlow()
 
-    data class ImapConfig(
-        val host: String,
-        val port: Int,
-        val ssl: Boolean,
-        val auth: String
-    )
-
-    data class EmailMessage(
-        val messageId: String,
-        val sender: String,
-        val subject: String,
-        val bodyText: String,
-        val receivedDate: Long,
-        val headers: Map<String, String>
-    )
+    data class ImapConfig(val host: String, val port: Int, val ssl: Boolean)
 
     internal fun buildSessionProperties(config: ImapConfig): Properties {
         val protocol = if (config.ssl) "imaps" else "imap"
@@ -254,22 +193,17 @@ class ImapManager @Inject constructor(
         }
     }
 
-    internal fun resolveConfig(provider: String): ImapConfig {
-        return imapConfigs[provider.trim().lowercase()] ?: imapConfigs.getValue("gmail")
-    }
+    internal fun resolveConfig(provider: String): ImapConfig =
+        imapConfigs[provider.trim().lowercase()] ?: imapConfigs.getValue("gmail")
 
-    /**
-     * Tests an IMAP connection without mutating stored credentials.
-     * Runs on [Dispatchers.IO] and closes resources in `finally`.
-     */
     suspend fun testConnection(
         credentials: EmailAccountRepository.EmailCredentials
     ): ImapConnectionResult = withContext(Dispatchers.IO) {
-        val hasInternetPermission = ContextCompat.checkSelfPermission(
+        val hasInternet = ContextCompat.checkSelfPermission(
             appContext,
             Manifest.permission.INTERNET
         ) == PackageManager.PERMISSION_GRANTED
-        if (!hasInternetPermission) {
+        if (!hasInternet) {
             return@withContext ImapConnectionResult.Failure(ImapError.NoInternetPermission())
         }
 
@@ -294,17 +228,13 @@ class ImapManager @Inject constructor(
             ImapConnectionResult.Success
         } catch (e: Exception) {
             val error = ImapErrorClassifier.classify(e)
-            Log.e(TAG, "IMAP connection test failed: ${error::class.java.simpleName}")
+            Log.e(TAG, "IMAP connection test failed: ${error.reason}")
             ImapConnectionResult.Failure(error)
         } finally {
             safeClose(folder, store)
         }
     }
 
-    /**
-     * Connect to IMAP server using provided credentials (app password whitespace is trimmed).
-     * Returns true if connection successful.
-     */
     suspend fun connect(credentials: EmailAccountRepository.EmailCredentials): Boolean {
         return when (val result = testConnection(credentials)) {
             is ImapConnectionResult.Success -> {
@@ -320,9 +250,6 @@ class ImapManager @Inject constructor(
         }
     }
 
-    /**
-     * Disconnect from IMAP server.
-     */
     suspend fun disconnect() {
         withContext(Dispatchers.IO) {
             _isConnected.value = false
@@ -331,252 +258,249 @@ class ImapManager @Inject constructor(
         }
     }
 
-    /**
-     * Fetch emails since last sync timestamp using stored Android Keystore credentials.
-     * Only processes emails from allowlisted senders.
-     * Returns EmailSyncResult with counts.
-     */
     suspend fun syncEmails(
-        daysBack: Int = 7,
+        daysBack: Int? = null,
         allowlist: Set<String>? = null
-    ): EmailAccountRepository.EmailSyncResult {
-        return withContext(Dispatchers.IO) {
-            val credentials = credentialStore.read()
-            if (credentials == null) {
-                val msg = "No email account connected."
-                _isConnected.value = false
-                _syncStatus.value = EmailAccountRepository.SyncStatus.Failure(msg)
-                return@withContext EmailAccountRepository.EmailSyncResult.Failure(msg)
+    ): EmailAccountRepository.EmailSyncResult = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val credentials = credentialStore.read()
+        if (credentials == null) {
+            val report = SyncReport(lastSyncAt = now, errorType = ImapErrorReason.WRONG_PASSWORD)
+            _lastSyncReport.value = report
+            _isConnected.value = false
+            val msg = "No email account connected."
+            _syncStatus.value = EmailAccountRepository.SyncStatus.Failure(msg)
+            return@withContext EmailAccountRepository.EmailSyncResult.Failure(msg)
+        }
+
+        if (_isSyncing.value) {
+            return@withContext EmailAccountRepository.EmailSyncResult.Failure("Sync already in progress")
+        }
+
+        _isSyncing.value = true
+        _syncStatus.value = EmailAccountRepository.SyncStatus.Syncing
+
+        val effectiveDaysBack = daysBack ?: settingsRepository.emailLookbackDays.first()
+        val cutoffMs = now - effectiveDaysBack.toLong() * 24L * 60L * 60L * 1000L
+        val effectiveAllowlist = allowlist ?: allowlistRepository.observe().first()
+        val config = resolveConfig(credentials.provider)
+        val protocol = if (config.ssl) "imaps" else "imap"
+
+        var foldersChecked = 0
+        var messagesFetched = 0
+        var passedAllowlist = 0
+        var parsedCount = 0
+        var savedAsTransaction = 0
+        var sentToReviewQueue = 0
+        var duplicates = 0
+        val rejectedCounts = mutableMapOf<SyncRejectReason, Int>()
+        val seenIdsInRun = mutableSetOf<String>()
+
+        var store: Store? = null
+        try {
+            val session = Session.getInstance(buildSessionProperties(config))
+            store = session.getStore(protocol)
+            store.connect(
+                config.host,
+                config.port,
+                credentials.emailAddress.trim(),
+                EmailValidation.normalizeAppPassword(credentials.appPassword)
+            )
+            _isConnected.value = true
+
+            val folderCandidates = if (credentials.provider.equals("gmail", ignoreCase = true)) {
+                listOf("INBOX", "[Gmail]/All Mail")
+            } else {
+                listOf("INBOX")
             }
 
-            if (_isSyncing.value) {
-                return@withContext EmailAccountRepository.EmailSyncResult.Failure(
-                    "Sync already in progress"
-                )
-            }
+            val sinceTerm = ReceivedDateTerm(ComparisonTerm.GE, Date(cutoffMs))
 
-            _isSyncing.value = true
-            _syncStatus.value = EmailAccountRepository.SyncStatus.Syncing
+            for (folderName in folderCandidates) {
+                var folder: Folder? = null
+                try {
+                    val candidate = store.getFolder(folderName)
+                    if (!candidate.exists()) continue
+                    folder = candidate
+                    folder.open(Folder.READ_ONLY)
+                    foldersChecked++
 
-            val config = resolveConfig(credentials.provider)
-            val protocol = if (config.ssl) "imaps" else "imap"
-            val email = credentials.emailAddress.trim()
-            val password = EmailValidation.normalizeAppPassword(credentials.appPassword)
-
-            var store: Store? = null
-            var folder: Folder? = null
-
-            try {
-                val cutoffTime = System.currentTimeMillis() -
-                    (daysBack.toLong() * 24 * 60 * 60 * 1000)
-                val allowlistDomains = allowlist ?: senderAllowlist
-
-                val session = Session.getInstance(buildSessionProperties(config))
-                store = session.getStore(protocol)
-                store.connect(config.host, config.port, email, password)
-                _isConnected.value = true
-
-                folder = store.getFolder("INBOX")
-                folder.open(Folder.READ_ONLY)
-
-                val lastSync = _lastSyncTime.value
-                val sinceDate = if (lastSync > 0) lastSync else cutoffTime
-                val searchTerm: SearchTerm = ReceivedDateTerm(ComparisonTerm.GE, Date(sinceDate))
-                val messages: Array<Message> = folder.search(searchTerm)
-
-                var messagesFetched = 0
-                var transactionsInserted = 0
-                var duplicatesSkipped = 0
-
-                for (message in messages) {
-                    try {
-                        val emailMsg = extractEmailMessage(message) ?: continue
+                    val messages: Array<Message> = folder.search(sinceTerm)
+                    for (message in messages) {
                         messagesFetched++
+                        try {
+                            val sender = extractSender(message)
+                            val subject = extractSubject(message)
+                            val body = extractTextBody(message)
+                            val msgId = message.getHeader("Message-ID")?.firstOrNull()?.trim()
+                            val emailDateMs = (message.sentDate ?: message.receivedDate)?.time ?: 0L
 
-                        val sender = emailMsg.sender.lowercase()
-                        val senderDomain = extractDomain(sender)
-                        if (senderDomain !in allowlistDomains) {
-                            continue
-                        }
+                            if (msgId != null && msgId in seenIdsInRun) {
+                                duplicates++
+                                rejectedCounts[SyncRejectReason.ALREADY_SEEN] =
+                                    (rejectedCounts[SyncRejectReason.ALREADY_SEEN] ?: 0) + 1
+                                continue
+                            }
 
-                        val parsed = parserManager.parse(sender, emailMsg.bodyText) ?: continue
+                            val alreadySeen = msgId != null && (
+                                transactionDao.getBySourceAndSourceId("EMAIL", msgId) != null ||
+                                    reviewQueueRepository.existsByMessageId(msgId)
+                                )
 
-                        val existing = if (parsed.upiRef.isNotBlank()) {
-                            transactionRepository.getByUpiRef(parsed.upiRef)
-                        } else {
-                            null
-                        }
-                        if (existing != null) {
-                            duplicatesSkipped++
-                            continue
-                        }
+                            if (EmailAllowlistRepository.matchesAllowlist(sender, effectiveAllowlist)) {
+                                passedAllowlist++
+                            }
 
-                        val transaction = Transaction(
-                            upiRef = parsed.upiRef,
-                            upiRefNo = parsed.upiRef.takeIf { it.isNotBlank() },
-                            amountPaise = parsed.amountPaise,
-                            timestamp = parsed.timestamp,
-                            senderName = parsed.senderName,
-                            senderVpa = parsed.senderVpa,
-                            receiverName = parsed.receiverName,
-                            receiverVpa = parsed.receiverVpa,
-                            bankName = parsed.bankName,
-                            isExpense = parsed.isExpense,
-                            type = if (parsed.isExpense) TransactionType.DEBIT else TransactionType.CREDIT,
-                            source = "EMAIL",
-                            rawTextHash = parsed.rawTextHash
-                        )
-                        val id = transactionRepository.insert(transaction)
-                        if (id > 0) {
-                            transactionsInserted++
-                        } else {
-                            duplicatesSkipped++
+                            when (
+                                val decision = EmailSyncProcessor.evaluate(
+                                    messageId = msgId,
+                                    sender = sender,
+                                    subject = subject,
+                                    body = body,
+                                    emailDateMs = emailDateMs,
+                                    allowlist = effectiveAllowlist,
+                                    alreadySeen = alreadySeen,
+                                    treatAllAllowlistedAsCandidates =
+                                        EmailSyncDebugConfig.treatAllAllowlistedAsCandidates
+                                )
+                            ) {
+                                is EmailProcessDecision.Reject -> {
+                                    if (decision.reason == SyncRejectReason.ALREADY_SEEN) {
+                                        duplicates++
+                                    }
+                                    rejectedCounts[decision.reason] =
+                                        (rejectedCounts[decision.reason] ?: 0) + 1
+                                }
+                                is EmailProcessDecision.SaveTransaction -> {
+                                    parsedCount++
+                                    val tx = decision.transaction
+                                    val refExists = tx.upiRef.isNotBlank() &&
+                                        transactionRepository.getByUpiRef(tx.upiRef) != null
+                                    if (refExists) {
+                                        duplicates++
+                                    } else {
+                                        val inserted = transactionRepository.insert(tx)
+                                        if (inserted > 0L) {
+                                            savedAsTransaction++
+                                            tx.sourceId?.let { seenIdsInRun.add(it) }
+                                        } else {
+                                            duplicates++
+                                        }
+                                    }
+                                }
+                                is EmailProcessDecision.SendToReview -> {
+                                    parsedCount++
+                                    val inserted = reviewQueueRepository.enqueueWithMessageId(
+                                        decision.item,
+                                        decision.messageId
+                                    )
+                                    if (inserted > 0L) {
+                                        sentToReviewQueue++
+                                        seenIdsInRun.add(decision.messageId)
+                                    } else {
+                                        duplicates++
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            rejectedCounts[SyncRejectReason.PARSE_ERROR] =
+                                (rejectedCounts[SyncRejectReason.PARSE_ERROR] ?: 0) + 1
                         }
-                    } catch (e: Exception) {
-                        // Never log raw email body, sender, or subject
-                        Log.e(TAG, "Email message parse error: ${e::class.java.simpleName}")
                     }
+                } catch (_: Exception) {
+                    // Folder may not exist or be inaccessible; continue to next folder
+                } finally {
+                    safeClose(folder, null)
                 }
-
-                _lastSyncTime.value = System.currentTimeMillis()
-                _syncStatus.value = EmailAccountRepository.SyncStatus.Success(
-                    messagesFetched = messagesFetched,
-                    transactionsInserted = transactionsInserted,
-                    duplicatesSkipped = duplicatesSkipped
-                )
-
-                EmailAccountRepository.EmailSyncResult.Success(
-                    messagesFetched = messagesFetched,
-                    transactionsInserted = transactionsInserted,
-                    duplicatesSkipped = duplicatesSkipped
-                )
-            } catch (e: Exception) {
-                val error = ImapErrorClassifier.classify(e)
-                Log.e(TAG, "IMAP sync failed: ${error::class.java.simpleName}")
-                _syncStatus.value = EmailAccountRepository.SyncStatus.Failure(error.userMessage)
-                EmailAccountRepository.EmailSyncResult.Failure(error.userMessage)
-            } finally {
-                safeClose(folder, store)
-                _isSyncing.value = false
             }
+
+            if (savedAsTransaction > 0) {
+                evaluateBudgetAlerts()
+            }
+
+            val finishTime = System.currentTimeMillis()
+            val report = SyncReport(
+                foldersChecked = foldersChecked,
+                messagesFetched = messagesFetched,
+                passedAllowlist = passedAllowlist,
+                parsed = parsedCount,
+                savedAsTransaction = savedAsTransaction,
+                sentToReviewQueue = sentToReviewQueue,
+                duplicates = duplicates,
+                rejectedByReason = rejectedCounts.toMap(),
+                lastSyncAt = finishTime,
+                errorType = null
+            )
+            _lastSyncReport.value = report
+            _lastSyncTime.value = finishTime
+            _syncStatus.value = EmailAccountRepository.SyncStatus.Success(
+                messagesFetched = messagesFetched,
+                transactionsInserted = savedAsTransaction,
+                duplicatesSkipped = duplicates
+            )
+            EmailAccountRepository.EmailSyncResult.Success(
+                messagesFetched = messagesFetched,
+                transactionsInserted = savedAsTransaction,
+                duplicatesSkipped = duplicates
+            )
+        } catch (e: Exception) {
+            val error = ImapErrorClassifier.classify(e)
+            Log.e(TAG, "IMAP sync failed: ${error.reason}")
+            _lastSyncReport.value = SyncReport(
+                foldersChecked = foldersChecked,
+                messagesFetched = messagesFetched,
+                passedAllowlist = passedAllowlist,
+                parsed = parsedCount,
+                savedAsTransaction = savedAsTransaction,
+                sentToReviewQueue = sentToReviewQueue,
+                duplicates = duplicates,
+                rejectedByReason = rejectedCounts.toMap(),
+                lastSyncAt = System.currentTimeMillis(),
+                errorType = error.reason
+            )
+            _syncStatus.value = EmailAccountRepository.SyncStatus.Failure(error.userMessage)
+            EmailAccountRepository.EmailSyncResult.Failure(error.userMessage)
+        } finally {
+            safeClose(null, store)
+            _isSyncing.value = false
         }
     }
 
     private fun safeClose(folder: Folder?, store: Store?) {
-        try {
-            if (folder != null && folder.isOpen) {
-                folder.close(false)
+        try { if (folder != null && folder.isOpen) folder.close(false) } catch (_: Exception) {}
+        try { if (store != null && store.isConnected) store.close() } catch (_: Exception) {}
+    }
+
+    private fun extractSender(message: Message): String = try {
+        val from = message.from
+        if (from != null && from.isNotEmpty()) from[0].toString()
+        else message.getHeader("From")?.firstOrNull() ?: ""
+    } catch (_: Exception) { "" }
+
+    private fun extractSubject(message: Message): String = try {
+        message.subject ?: ""
+    } catch (_: Exception) { "" }
+
+    private fun extractTextBody(message: Message): String = try {
+        when {
+            message.isMimeType("multipart/*") -> {
+                val mp = message.content as MimeMultipart
+                (0 until mp.count)
+                    .map { mp.getBodyPart(it) }
+                    .firstOrNull { it.isMimeType("text/plain") }
+                    ?.content?.toString().orEmpty()
             }
-        } catch (_: Exception) {
-            // Best effort
+            message.isMimeType("text/plain") -> message.content?.toString().orEmpty()
+            else -> ""
         }
-        try {
-            if (store != null && store.isConnected) {
-                store.close()
-            }
-        } catch (_: Exception) {
-            // Best effort
-        }
-    }
-
-    private fun extractEmailMessage(message: Message): EmailMessage? {
-        return try {
-            val messageId = message.getHeader("Message-ID")?.firstOrNull() ?: ""
-            val sender = extractSender(message)
-            val subject = extractSubject(message)
-            val bodyText = extractTextBody(message)
-            val receivedDate = message.receivedDate?.time ?: System.currentTimeMillis()
-
-            val headers = mutableMapOf<String, String>()
-            try {
-                headers["subject"] = subject
-                headers["from"] = sender
-                headers["date"] = message.getHeader("Date")?.joinToString(", ") ?: ""
-                headers["message-id"] = messageId
-            } catch (_: Exception) {
-                // Headers optional
-            }
-
-            EmailMessage(
-                messageId = messageId,
-                sender = sender,
-                subject = subject,
-                bodyText = bodyText,
-                receivedDate = receivedDate,
-                headers = headers.toMap()
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun extractSender(message: Message): String {
-        return try {
-            val from = message.from
-            if (from != null && from.isNotEmpty()) {
-                from[0].toString()
-            } else {
-                message.getHeader("From")?.firstOrNull() ?: ""
-            }
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private fun extractSubject(message: Message): String {
-        return try {
-            message.subject ?: ""
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private fun extractTextBody(message: Message): String {
-        return try {
-            if (message.isMimeType("multipart/*")) {
-                val multipart = message.content as javax.mail.internet.MimeMultipart
-                for (i in 0 until multipart.count) {
-                    val part = multipart.getBodyPart(i)
-                    if (part.isMimeType("text/plain")) {
-                        return part.content as? String ?: part.content?.toString() ?: ""
-                    }
-                }
-            } else if (message.isMimeType("text/plain")) {
-                return message.content as? String ?: message.content?.toString() ?: ""
-            }
-            ""
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private fun extractDomain(sender: String): String {
-        val cleaned = sender.substringAfter("<", sender).substringBefore(">").trim()
-        return if (cleaned.contains("@")) {
-            cleaned.substringAfterLast("@").lowercase()
-        } else {
-            cleaned.lowercase()
-        }
-    }
-
-    private fun computeEmailHash(text: String): String {
-        return try {
-            MessageDigest.getInstance("SHA-256")
-                .digest(text.toByteArray())
-                .joinToString("") { "%02x".format(it) }
-        } catch (_: Exception) {
-            text.hashCode().toString()
-        }
-    }
+    } catch (_: Exception) { "" }
 
     suspend fun startCapture(credentials: EmailAccountRepository.EmailCredentials): Boolean {
         return try {
             if (connect(credentials)) {
                 credentialStore.save(credentials)
                 true
-            } else {
-                false
-            }
+            } else false
         } catch (e: Exception) {
             val error = ImapErrorClassifier.classify(e)
             _syncStatus.value = EmailAccountRepository.SyncStatus.Failure(error.userMessage)
@@ -584,9 +508,7 @@ class ImapManager @Inject constructor(
         }
     }
 
-    suspend fun stopCapture() {
-        disconnect()
-    }
+    suspend fun stopCapture() { disconnect() }
 
     companion object {
         private const val TAG = "ImapManager"

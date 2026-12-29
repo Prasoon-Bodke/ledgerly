@@ -38,4 +38,14 @@ interface BudgetRepository {
     suspend fun setMonthlyLimit(limitPaise: Long) {}
 
     suspend fun clearMonthlyLimit() {}
+
+    // Additive overall & per-category budget API (independent, persisted, no seeded defaults)
+    fun observeOverallLimit(): Flow<Long?> = observeMonthlyLimit()
+    suspend fun setOverallLimit(limitPaise: Long) = setMonthlyLimit(limitPaise)
+    suspend fun clearOverallLimit() = clearMonthlyLimit()
+
+    fun observeCategoryBudgets(): Flow<List<com.user.ledgerly.domain.model.CategoryBudget>> =
+        kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun setCategoryLimit(categoryId: Long, limitPaise: Long) {}
+    suspend fun clearCategoryLimit(categoryId: Long) {}
 }

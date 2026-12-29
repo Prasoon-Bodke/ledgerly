@@ -4,7 +4,9 @@ import com.user.ledgerly.data.dao.BudgetAlertStateDao
 import com.user.ledgerly.data.entity.BudgetAlertStateEntity
 import com.user.ledgerly.domain.enums.BudgetRepository
 import com.user.ledgerly.domain.enums.SettingsRepository
+import com.user.ledgerly.domain.enums.TransactionFilter
 import com.user.ledgerly.domain.enums.TransactionRepository
+import com.user.ledgerly.domain.model.TransactionType
 import com.user.ledgerly.worker.BudgetAlertLevel
 import com.user.ledgerly.worker.BudgetAlertNotifier
 import kotlinx.coroutines.flow.first
@@ -15,14 +17,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Single entry point that evaluates whether the user's manual monthly limit has
- * crossed the warning threshold (default 80%) or 100% limit for the current IST month.
+ * Single entry point that evaluates the overall monthly budget and all configured
+ * per-category budgets for the current IST month.
  *
- * Call this after:
- * - any new debit inserted from any source (SMS, notification, manual, email)
- * - once at the end of a bulk/CSV import
- * - any limit change, delete, or edit affecting the amount
- * - the daily WorkManager fallback check
+ * State is tracked per `(monthKey, scope, limitPaise, level)` where `scope` is
+ * `"OVERALL"` or the string form of a category ID.
  */
 @Singleton
 class EvaluateBudgetAlertsUseCase @Inject constructor(
@@ -34,7 +33,12 @@ class EvaluateBudgetAlertsUseCase @Inject constructor(
 ) {
     sealed class Result {
         data object None : Result()
-        data class Fired(val level: BudgetAlertLevel, val spentPaise: Long, val limitPaise: Long) : Result()
+        data class Fired(
+            val level: BudgetAlertLevel,
+            val spentPaise: Long,
+            val limitPaise: Long,
+            val scope: String = BudgetAlertStateEntity.SCOPE_OVERALL
+        ) : Result()
         data class Skipped(val reason: String) : Result()
     }
 
@@ -45,9 +49,12 @@ class EvaluateBudgetAlertsUseCase @Inject constructor(
         val alertsEnabled = settingsRepository.budgetAlertsEnabled.first()
         if (!alertsEnabled) return Result.Skipped("alerts_disabled")
 
-        val limitPaise = budgetRepository.observeMonthlyLimit().first()
-            ?.takeIf { it > 0L }
-            ?: return Result.Skipped("no_limit")
+        val overallLimit = budgetRepository.observeOverallLimit().first()?.takeIf { it > 0L }
+        val categoryBudgets = budgetRepository.observeCategoryBudgets().first().filter { it.limitPaise > 0L }
+
+        if (overallLimit == null && categoryBudgets.isEmpty()) {
+            return Result.Skipped("no_limit")
+        }
 
         if (!notifier.areNotificationsAllowed()) {
             return Result.Skipped("notifications_not_allowed")
@@ -61,29 +68,81 @@ class EvaluateBudgetAlertsUseCase @Inject constructor(
             }
         }
 
-        val monthKey = currentMonth.toString() // yyyy-MM
+        val monthKey = currentMonth.toString()
         val monthStart = currentMonth.atDay(1).atStartOfDay(IST).toInstant().toEpochMilli()
         val monthEnd = currentMonth.plusMonths(1).atDay(1).atStartOfDay(IST).toInstant().toEpochMilli() - 1L
-
-        // Spent = DEBIT transactions only; credits do not reduce it.
-        val spentPaise = transactionRepository.getTotalExpenseInRange(monthStart, monthEnd)
         val warnPercent = settingsRepository.warnThresholdPercent.first().coerceIn(50, 95)
 
+        var firstFired: Result.Fired? = null
+
+        // 1. Evaluate OVERALL budget (all DEBITs in current IST month, including uncategorized)
+        if (overallLimit != null) {
+            val spentPaise = transactionRepository.getTotalExpenseInRange(monthStart, monthEnd)
+            val fired = evaluateSingleScope(
+                monthKey = monthKey,
+                scope = BudgetAlertStateEntity.SCOPE_OVERALL,
+                scopeLabel = "Overall",
+                spentPaise = spentPaise,
+                limitPaise = overallLimit,
+                warnPercent = warnPercent,
+                nowMs = nowMs
+            )
+            if (fired != null && firstFired == null) firstFired = fired
+        }
+
+        // 2. Evaluate each configured category budget (DEBITs in that category only)
+        if (categoryBudgets.isNotEmpty()) {
+            val monthTxs = transactionRepository
+                .observeAll(TransactionFilter(startDate = monthStart, endDate = monthEnd, limit = 5_000))
+                .first()
+                .filter { it.type == TransactionType.DEBIT && it.amountPaise > 0L }
+
+            for (catBudget in categoryBudgets) {
+                val catSpent = monthTxs
+                    .filter { it.categoryId == catBudget.categoryId }
+                    .sumOf { it.amountPaise }
+                val fired = evaluateSingleScope(
+                    monthKey = monthKey,
+                    scope = catBudget.categoryId.toString(),
+                    scopeLabel = "Category",
+                    spentPaise = catSpent,
+                    limitPaise = catBudget.limitPaise,
+                    warnPercent = warnPercent,
+                    nowMs = nowMs
+                )
+                if (fired != null && firstFired == null) firstFired = fired
+            }
+        }
+
+        return firstFired ?: Result.None
+    }
+
+    private suspend fun evaluateSingleScope(
+        monthKey: String,
+        scope: String,
+        scopeLabel: String,
+        spentPaise: Long,
+        limitPaise: Long,
+        warnPercent: Int,
+        nowMs: Long
+    ): Result.Fired? {
         val crossedLimit = spentPaise >= limitPaise
         val crossedWarn = spentPaise * 100L >= limitPaise * warnPercent.toLong()
 
         if (crossedLimit) {
             val alreadyFired = alertStateDao.getFired(
                 monthKey = monthKey,
+                scope = scope,
                 limitPaise = limitPaise,
                 level = BudgetAlertLevel.LIMIT.dbValue
             ) != null
-            if (alreadyFired) return Result.None
+            if (alreadyFired) return null
 
-            // Mark BOTH WARN and LIMIT as fired so WARN never fires after LIMIT.
+            // Mark BOTH WARN and LIMIT fired so WARN never fires after LIMIT.
             alertStateDao.insert(
                 BudgetAlertStateEntity(
                     monthKey = monthKey,
+                    scope = scope,
                     limitPaise = limitPaise,
                     level = BudgetAlertLevel.WARN.dbValue,
                     firedAt = nowMs
@@ -92,36 +151,39 @@ class EvaluateBudgetAlertsUseCase @Inject constructor(
             alertStateDao.insert(
                 BudgetAlertStateEntity(
                     monthKey = monthKey,
+                    scope = scope,
                     limitPaise = limitPaise,
                     level = BudgetAlertLevel.LIMIT.dbValue,
                     firedAt = nowMs
                 )
             )
-            notifier.postAlert(BudgetAlertLevel.LIMIT, spentPaise, limitPaise, warnPercent)
-            return Result.Fired(BudgetAlertLevel.LIMIT, spentPaise, limitPaise)
+            notifier.postAlert(BudgetAlertLevel.LIMIT, spentPaise, limitPaise, warnPercent, scopeLabel)
+            return Result.Fired(BudgetAlertLevel.LIMIT, spentPaise, limitPaise, scope)
         }
 
         if (crossedWarn) {
             val alreadyFired = alertStateDao.getFired(
                 monthKey = monthKey,
+                scope = scope,
                 limitPaise = limitPaise,
                 level = BudgetAlertLevel.WARN.dbValue
             ) != null
-            if (alreadyFired) return Result.None
+            if (alreadyFired) return null
 
             alertStateDao.insert(
                 BudgetAlertStateEntity(
                     monthKey = monthKey,
+                    scope = scope,
                     limitPaise = limitPaise,
                     level = BudgetAlertLevel.WARN.dbValue,
                     firedAt = nowMs
                 )
             )
-            notifier.postAlert(BudgetAlertLevel.WARN, spentPaise, limitPaise, warnPercent)
-            return Result.Fired(BudgetAlertLevel.WARN, spentPaise, limitPaise)
+            notifier.postAlert(BudgetAlertLevel.WARN, spentPaise, limitPaise, warnPercent, scopeLabel)
+            return Result.Fired(BudgetAlertLevel.WARN, spentPaise, limitPaise, scope)
         }
 
-        return Result.None
+        return null
     }
 
     companion object {

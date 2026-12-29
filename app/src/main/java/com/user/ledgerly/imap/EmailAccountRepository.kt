@@ -13,6 +13,7 @@ interface EmailAccountRepository {
     val provider: Flow<String?>
     val lastSyncTime: Flow<Long>
     val syncStatus: Flow<SyncStatus>
+    val lastSyncReport: Flow<SyncReport?> get() = kotlinx.coroutines.flow.flowOf(null)
 
     // Connection actions
     suspend fun connect(credentials: EmailCredentials): Boolean

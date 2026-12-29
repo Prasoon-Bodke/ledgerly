@@ -124,6 +124,53 @@ class BudgetRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun observeCategoryBudgets(): Flow<List<com.user.ledgerly.domain.model.CategoryBudget>> {
+        return budgetDao.getByMonth(GLOBAL_LIMIT_MONTH).map { entities ->
+            entities
+                .filter { it.categoryId > 0L && it.limitPaise > 0L }
+                .map {
+                    com.user.ledgerly.domain.model.CategoryBudget(
+                        categoryId = it.categoryId,
+                        limitPaise = it.limitPaise
+                    )
+                }
+        }
+    }
+
+    override suspend fun setCategoryLimit(categoryId: Long, limitPaise: Long) {
+        if (categoryId <= 0L) return
+        val sanitized = limitPaise.coerceAtLeast(0L)
+        if (sanitized == 0L) {
+            clearCategoryLimit(categoryId)
+            return
+        }
+        val existing = budgetDao.getByCategoryAndMonth(categoryId, GLOBAL_LIMIT_MONTH)
+        if (existing != null) {
+            budgetDao.update(
+                existing.copy(
+                    limitPaise = sanitized,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        } else {
+            budgetDao.insert(
+                BudgetEntity(
+                    categoryId = categoryId,
+                    month = GLOBAL_LIMIT_MONTH,
+                    limitPaise = sanitized,
+                    spentPaise = 0L
+                )
+            )
+        }
+    }
+
+    override suspend fun clearCategoryLimit(categoryId: Long) {
+        val existing = budgetDao.getByCategoryAndMonth(categoryId, GLOBAL_LIMIT_MONTH)
+        if (existing != null) {
+            budgetDao.delete(existing)
+        }
+    }
+
     companion object {
         const val GLOBAL_LIMIT_CATEGORY_ID = 0L
         const val GLOBAL_LIMIT_MONTH = "GLOBAL"

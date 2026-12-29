@@ -367,6 +367,13 @@ sealed interface BudgetRepository {
     fun observeMonthlyLimit(): Flow<Long?>
     suspend fun setMonthlyLimit(limitPaise: Long)
     suspend fun clearMonthlyLimit()
+    // Additive overall & per-category budget API (independent, persisted, no seeded defaults)
+    fun observeOverallLimit(): Flow<Long?>
+    suspend fun setOverallLimit(limitPaise: Long)
+    suspend fun clearOverallLimit()
+    fun observeCategoryBudgets(): Flow<List<CategoryBudget>>
+    suspend fun setCategoryLimit(categoryId: Long, limitPaise: Long)
+    suspend fun clearCategoryLimit(categoryId: Long)
 }
 ```
 
@@ -464,6 +471,7 @@ interface EmailAccountRepository {
     val emailAddress: Flow<String?>
     val lastSyncTime: Flow<Long>
     val syncStatus: Flow<SyncStatus>
+    val lastSyncReport: Flow<SyncReport?> // Additive: per-run counts & reject reasons (no email content)
 
     // Connection actions
     suspend fun connect(credentials: EmailCredentials): Boolean
@@ -793,7 +801,37 @@ class EvaluateBudgetAlertsUseCase @Inject constructor(
     ): Result
 }
 ```
-**Usage:** Single entry point for budget alert evaluation. Tracks fired state per `(monthKey, limitPaise, level)` in `budget_alert_state` (`WARN` / `LIMIT`). Fires only `LIMIT` (and marks `WARN` fired) when crossing both thresholds at once. Re-arms automatically when the limit changes or a new IST month starts. Never fires for credits or transactions outside the current IST month. Channel: `budget_alerts` (high importance), `PendingIntent` with `FLAG_IMMUTABLE` and `EXTRA_NAVIGATE_TO_HOME`.
+**Usage:** Single entry point for budget alert evaluation. Tracks fired state per `(monthKey, scope, limitPaise, level)` in `budget_alert_state` (`scope` = `"OVERALL"` or category ID; `WARN` / `LIMIT`). Fires only `LIMIT` (and marks `WARN` fired) when crossing both thresholds at once. Re-arms automatically when a budget's limit changes or a new IST month starts. Never fires for credits or transactions outside the current IST month. Channel: `budget_alerts` (high importance), `PendingIntent` with `FLAG_IMMUTABLE` and `EXTRA_NAVIGATE_TO_HOME`.
+
+---
+
+### CheckBudgetLimitsWarningUseCase (Additive)
+```kotlin
+class CheckBudgetLimitsWarningUseCase @Inject constructor(
+    private val budgetRepository: BudgetRepository
+) {
+    data class Warning(
+        val overallLimitPaise: Long,
+        val categorySumPaise: Long,
+        val message: String
+    )
+    suspend operator fun invoke(): Warning?
+}
+```
+**Usage:** Returns a non-blocking warning when the sum of configured category limits exceeds the overall monthly limit.
+
+---
+
+### EmailAllowlistRepository (Additive)
+```kotlin
+interface EmailAllowlistRepository {
+    fun observe(): Flow<Set<String>>
+    suspend fun add(entry: String)
+    suspend fun remove(entry: String)
+    suspend fun isAllowed(sender: String): Boolean
+}
+```
+**Usage:** DataStore-backed user-editable allowlist of bank and payment sender domains/addresses (case-insensitive matching).
 
 ---
 

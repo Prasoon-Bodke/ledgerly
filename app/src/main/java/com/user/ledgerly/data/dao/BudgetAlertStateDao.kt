@@ -13,9 +13,15 @@ interface BudgetAlertStateDao {
 
     @Query(
         "SELECT * FROM budget_alert_state " +
-            "WHERE month_key = :monthKey AND limit_paise = :limitPaise AND level = :level LIMIT 1"
+            "WHERE month_key = :monthKey AND scope = :scope " +
+            "AND limit_paise = :limitPaise AND level = :level LIMIT 1"
     )
-    suspend fun getFired(monthKey: String, limitPaise: Long, level: String): BudgetAlertStateEntity?
+    suspend fun getFired(
+        monthKey: String,
+        scope: String,
+        limitPaise: Long,
+        level: String
+    ): BudgetAlertStateEntity?
 
     @Query("SELECT * FROM budget_alert_state WHERE month_key = :monthKey")
     suspend fun getAllForMonth(monthKey: String): List<BudgetAlertStateEntity>
