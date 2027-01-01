@@ -50,7 +50,9 @@ class SmsReceiver : BroadcastReceiver() {
                         body = body,
                         smsTimestamp = pduTimestamp,
                         allowAllSenders = SmsSenderFilterConfig.bypassSenderFilter,
-                        debugAllowedNumbers = SmsSenderFilterConfig.debugAllowedNumbers
+                        debugAllowedNumbers = SmsSenderFilterConfig.debugAllowedNumbers,
+                        requireTodayTransactionDate = true,
+                        nowMs = System.currentTimeMillis()
                     )
 
                     if (result is StrictSmsResult.Accepted) {

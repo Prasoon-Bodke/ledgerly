@@ -135,9 +135,9 @@ fun MonthlyLimitCard(
                     )
                     Text(
                         text = if (remainingPaise >= 0L) {
-                            "Remaining ${formatIndianRupees(remainingPaise)}"
+                            "Remaining ${formatIndianRupees(remainingPaise)} • ${percentUsed.toInt()}%"
                         } else {
-                            "Over by ${formatIndianRupees(-remainingPaise)}"
+                            "Over by ${formatIndianRupees(-remainingPaise)} (${percentUsed.toInt()}%)"
                         },
                         style = LedgerlyTheme.typography.labelMedium,
                         color = progressColor,
@@ -153,12 +153,24 @@ fun MonthlyLimitCard(
 @Composable
 fun MonthlyLimitBottomSheet(
     currentLimitPaise: Long?,
+    monthLabel: String? = null,
     onDismiss: () -> Unit,
     onSave: (Long) -> Unit,
     onClear: () -> Unit
 ) {
-    val initialRupees = currentLimitPaise?.takeIf { it > 0L }?.let { formatIndianRupeesNumber(it / 100L) }.orEmpty()
-    var inputText by remember(currentLimitPaise) { mutableStateOf(initialRupees) }
+    val initialText = currentLimitPaise
+        ?.takeIf { it > 0L }
+        ?.let { paise ->
+            val rupees = paise / 100L
+            val remPaise = paise % 100L
+            if (remPaise == 0L) {
+                rupees.toString()
+            } else {
+                "$rupees.${remPaise.toString().padStart(2, '0')}"
+            }
+        }
+        .orEmpty()
+    var inputText by remember(currentLimitPaise, monthLabel) { mutableStateOf(initialText) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -168,8 +180,14 @@ fun MonthlyLimitBottomSheet(
                 .padding(horizontal = LedgerlySpacing.pageMargin, vertical = LedgerlySpacing.gutterMd),
             verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterMd)
         ) {
+            val titleText = when {
+                monthLabel != null && currentLimitPaise == null -> "Set monthly budget • $monthLabel"
+                monthLabel != null -> "Edit monthly budget • $monthLabel"
+                currentLimitPaise == null -> "Set monthly limit"
+                else -> "Edit monthly limit"
+            }
             Text(
-                text = if (currentLimitPaise == null) "Set monthly limit" else "Edit monthly limit",
+                text = titleText,
                 style = LedgerlyTheme.typography.titleLarge,
                 color = LedgerlyTheme.colorScheme.onSurface
             )
@@ -177,21 +195,22 @@ fun MonthlyLimitBottomSheet(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { raw ->
-                    val digitsOnly = raw.filter { it.isDigit() }
-                    inputText = if (digitsOnly.isEmpty()) {
-                        ""
-                    } else {
-                        val number = digitsOnly.take(10).toLongOrNull() ?: 0L
-                        formatIndianRupeesNumber(number)
+                    val cleaned = raw.replace(",", "").filter { it.isDigit() || it == '.' }
+                    val parts = cleaned.split('.')
+                    val normalized = when {
+                        parts.size == 1 -> parts[0].take(10)
+                        parts.size >= 2 -> "${parts[0].take(10)}.${parts[1].take(2)}"
+                        else -> cleaned
                     }
+                    inputText = normalized
                     validationError = null
                 },
-                label = { Text("Monthly limit (₹)") },
-                placeholder = { Text("10,000") },
+                label = { Text("Monthly budget (₹)") },
+                placeholder = { Text("10000") },
                 isError = validationError != null,
                 supportingText = validationError?.let { msg -> { Text(msg) } },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_monthly_limit")
@@ -222,11 +241,11 @@ fun MonthlyLimitBottomSheet(
                 }
                 Button(
                     onClick = {
-                        val rupees = inputText.filter { it.isDigit() }.toLongOrNull() ?: 0L
-                        if (rupees <= 0L) {
-                            validationError = "Enter an amount greater than 0"
+                        val parsedPaise = parseInrInputToPaise(inputText)
+                        if (parsedPaise == null || parsedPaise <= 0L) {
+                            validationError = "Enter a valid budget greater than ₹0"
                         } else {
-                            onSave(rupees * 100L)
+                            onSave(parsedPaise)
                             onDismiss()
                         }
                     },
@@ -237,6 +256,21 @@ fun MonthlyLimitBottomSheet(
             }
         }
     }
+}
+
+internal fun parseInrInputToPaise(input: String): Long? {
+    val trimmed = input.trim().replace(",", "")
+    if (trimmed.isEmpty()) return null
+    val regex = Regex("^\\d{1,10}(\\.\\d{1,2})?$")
+    if (!regex.matches(trimmed)) return null
+    val parts = trimmed.split('.')
+    val rupees = parts[0].toLongOrNull() ?: return null
+    val paise = if (parts.size == 2) {
+        parts[1].padEnd(2, '0').toLongOrNull() ?: return null
+    } else {
+        0L
+    }
+    return rupees * 100L + paise
 }
 
 @Composable

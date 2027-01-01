@@ -234,7 +234,7 @@ class AnalyticsViewModel @Inject constructor(
     ): List<Insight> {
         val insights = mutableListOf<Insight>()
 
-        if (budgetSummary.isOverBudget) {
+        if (budgetSummary.budgetPaise > 0L && budgetSummary.isOverBudget) {
             insights.add(
                 Insight(
                     id = "budget_over",
@@ -244,7 +244,7 @@ class AnalyticsViewModel @Inject constructor(
                     description = "Spent ${Transaction.formatAmount(budgetSummary.spentPaise)} of ${Transaction.formatAmount(budgetSummary.budgetPaise)} limit."
                 )
             )
-        } else if (budgetSummary.percentageUsed >= 75f) {
+        } else if (budgetSummary.budgetPaise > 0L && budgetSummary.percentageUsed >= 75f) {
             insights.add(
                 Insight(
                     id = "budget_near",

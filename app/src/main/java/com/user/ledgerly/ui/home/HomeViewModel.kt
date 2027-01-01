@@ -29,9 +29,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.ZoneId
+import java.time.YearMonth
 import java.util.Calendar
 import java.util.Locale
 import javax.inject.Inject
@@ -88,7 +91,6 @@ class HomeViewModel @Inject constructor(
     private val analyticsFlow = combine(
         getAnalyticsSummary.invoke(),
         getAnalyticsSummary.invokeMonthToDate(),
-        getAnalyticsSummary.invokeBudgetRemaining(),
         getAnalyticsSummary.invokeChangeVsPreviousMonth(),
         getAnalyticsSummary.invokeCategoryTotals(),
         getAnalyticsSummary.invokeSixMonthTotals()
@@ -96,19 +98,26 @@ class HomeViewModel @Inject constructor(
         HomeAnalyticsBundle(
             todaySummary = values[0] as TodaySummary,
             monthToDateExpensePaise = (values[1] as com.user.ledgerly.domain.usecase.MonthToDateSummary).expensePaise,
-            budgetSummary = values[2] as BudgetSummary,
-            percentChange = values[3] as PercentChange,
-            categoryTotals = (values[4] as List<*>).filterIsInstance<CategoryTotal>(),
-            sixMonthSummaries = (values[5] as com.user.ledgerly.domain.usecase.SixMonthTotals).months
+            percentChange = values[2] as PercentChange,
+            categoryTotals = (values[3] as List<*>).filterIsInstance<CategoryTotal>(),
+            sixMonthSummaries = (values[4] as com.user.ledgerly.domain.usecase.SixMonthTotals).months
         )
     }
 
-    private val limitFlow = combine(
-        budgetRepository.observeMonthlyLimit(),
-        settingsRepository.warnThresholdPercent,
-        captureRepository.notificationsAllowed()
-    ) { manualLimit, warnPercent, notifAllowed ->
-        Triple(manualLimit, warnPercent, notifAllowed)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val selectedMonthBudgetFlow = selectedMonthKey.flatMapLatest { monthKey ->
+        getAnalyticsSummary.invokeBudgetRemaining(monthKey)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val limitFlow = selectedMonthKey.flatMapLatest { monthKey ->
+        combine(
+            budgetRepository.observeMonthlyLimit(monthKey),
+            settingsRepository.warnThresholdPercent,
+            captureRepository.notificationsAllowed()
+        ) { manualLimit, warnPercent, notifAllowed ->
+            Triple(manualLimit, warnPercent, notifAllowed)
+        }
     }
 
     private val savingsFlow = combine(
@@ -132,19 +141,33 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = combine(
         selectedMonthKey,
         analyticsFlow,
+        selectedMonthBudgetFlow,
         observeTransactions(TransactionFilter(limit = 5)),
         categoryRepository.observeAll(),
         savingsFlow
-    ) { monthKey, analytics, transactions, categories, savings ->
+    ) { values ->
+        val monthKey = values[0] as String
+        val analytics = values[1] as HomeAnalyticsBundle
+        val monthBudget = values[2] as BudgetSummary
+        @Suppress("UNCHECKED_CAST")
+        val transactions = values[3] as List<Transaction>
+        @Suppress("UNCHECKED_CAST")
+        val categories = values[4] as List<Category>
+        val savings = values[5] as SavingsBundle
+
         val currentMonthKey = availableMonths.first().monthKey
         val selectedOption = availableMonths.firstOrNull { it.monthKey == monthKey }
             ?: availableMonths.first()
 
-        val totalSpentPaise = if (monthKey == currentMonthKey) {
-            analytics.monthToDateExpensePaise
+        // Single source of truth: both Total spent and Budget card use the selected month's actual Room debit sum
+        val totalSpentPaise = monthBudget.spentPaise
+        val effectiveLimit = savings.manualMonthlyLimitPaise
+        val budgetLeftPaise = if (effectiveLimit != null && effectiveLimit > 0L) {
+            effectiveLimit - totalSpentPaise
         } else {
-            analytics.sixMonthSummaries.firstOrNull { it.month == monthKey }?.totalExpensePaise ?: 0L
+            0L
         }
+        val isOverBudget = effectiveLimit != null && effectiveLimit > 0L && totalSpentPaise > effectiveLimit
 
         if (totalSpentPaise == 0L && transactions.isEmpty() && analytics.categoryTotals.isEmpty()) {
             HomeUiState.Empty
@@ -162,8 +185,8 @@ class HomeViewModel @Inject constructor(
                 comparisonText = comparisonText,
                 isComparisonPositive = isPositive,
                 todaySpentPaise = analytics.todaySummary.expensePaise,
-                budgetLeftPaise = analytics.budgetSummary.remainingPaise,
-                isOverBudget = analytics.budgetSummary.isOverBudget,
+                budgetLeftPaise = budgetLeftPaise,
+                isOverBudget = isOverBudget,
                 spendLimit = savings.limit,
                 topTip = savings.topTip,
                 topCategories = analytics.categoryTotals.take(5),
@@ -171,7 +194,7 @@ class HomeViewModel @Inject constructor(
                 categoriesById = categories.associateBy { it.id },
                 isEmailConnected = savings.isEmailConnected,
                 pendingReviewCount = savings.pendingReviewCount,
-                manualMonthlyLimitPaise = savings.manualMonthlyLimitPaise,
+                manualMonthlyLimitPaise = effectiveLimit,
                 warnThresholdPercent = savings.warnThresholdPercent,
                 notificationsAllowed = savings.notificationsAllowed
             )
@@ -192,14 +215,17 @@ class HomeViewModel @Inject constructor(
 
     fun setMonthlyLimit(limitPaise: Long) {
         viewModelScope.launch {
-            budgetRepository.setMonthlyLimit(limitPaise)
-            evaluateBudgetAlerts()
+            val monthKey = selectedMonthKey.value
+            budgetRepository.setMonthlyLimit(monthKey, limitPaise)
+            if (monthKey == availableMonths.first().monthKey) {
+                evaluateBudgetAlerts()
+            }
         }
     }
 
     fun clearMonthlyLimit() {
         viewModelScope.launch {
-            budgetRepository.clearMonthlyLimit()
+            budgetRepository.clearMonthlyLimit(selectedMonthKey.value)
         }
     }
 
@@ -257,7 +283,6 @@ private data class SavingsBundle(
 private data class HomeAnalyticsBundle(
     val todaySummary: TodaySummary,
     val monthToDateExpensePaise: Long,
-    val budgetSummary: BudgetSummary,
     val percentChange: PercentChange,
     val categoryTotals: List<CategoryTotal>,
     val sixMonthSummaries: List<MonthSummary>

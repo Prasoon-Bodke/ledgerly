@@ -1,5 +1,6 @@
 package com.user.ledgerly.domain.usecase
 
+import com.user.ledgerly.domain.enums.BudgetRepository
 import com.user.ledgerly.domain.enums.TransactionFilter
 import com.user.ledgerly.domain.enums.TransactionRepository
 import com.user.ledgerly.domain.model.CategoryTotal
@@ -7,8 +8,10 @@ import com.user.ledgerly.domain.model.MonthSummary
 import com.user.ledgerly.domain.model.PercentChange
 import com.user.ledgerly.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -22,42 +25,44 @@ import javax.inject.Singleton
  */
 @Singleton
 class GetAnalyticsSummary @Inject constructor(
-    private val transactionRepository: TransactionRepository
+    private val transactionRepository: TransactionRepository,
+    private val budgetRepository: BudgetRepository
 ) {
 
-    /** Summary for today in IST. */
-    operator fun invoke(): Flow<TodaySummary> = flow {
+    /** Summary for today in IST (reactive). */
+    operator fun invoke(): Flow<TodaySummary> {
         val (start, end) = getTodayBoundaries()
-        val expenses = transactionRepository
-            .observeAll(TransactionFilter(startDate = start, endDate = end, isExpense = true, limit = LIMIT))
-            .first()
-        val income = transactionRepository
-            .observeAll(TransactionFilter(startDate = start, endDate = end, isExpense = false, limit = LIMIT))
-            .first()
-
-        emit(
-            TodaySummary(
-                expensePaise = expenses.sumOf { it.amountPaise },
-                incomePaise = income.sumOf { it.amountPaise },
-                netPaise = income.sumOf { it.amountPaise } - expenses.sumOf { it.amountPaise },
-                expenseCount = expenses.size,
-                incomeCount = income.size
-            )
-        )
+        return transactionRepository
+            .observeAll(TransactionFilter(startDate = start, endDate = end, limit = LIMIT))
+            .map { txs ->
+                val expenses = txs.filter { it.derivedIsExpense }
+                val income = txs.filter { !it.derivedIsExpense }
+                val expenseSum = expenses.sumOf { it.amountPaise }
+                val incomeSum = income.sumOf { it.amountPaise }
+                TodaySummary(
+                    expensePaise = expenseSum,
+                    incomePaise = incomeSum,
+                    netPaise = incomeSum - expenseSum,
+                    expenseCount = expenses.size,
+                    incomeCount = income.size
+                )
+            }
     }
 
-    /** Month-to-date totals. */
-    fun invokeMonthToDate(): Flow<MonthToDateSummary> = flow {
+    /** Month-to-date totals (reactive). */
+    fun invokeMonthToDate(): Flow<MonthToDateSummary> {
         val (start, end) = getMonthToDateBoundaries()
-        val expense = transactionRepository.getTotalExpenseInRange(start, end)
-        val income = transactionRepository.getTotalIncomeInRange(start, end)
-        emit(
-            MonthToDateSummary(
-                expensePaise = expense,
-                incomePaise = income,
-                netPaise = income - expense
-            )
-        )
+        return transactionRepository
+            .observeAll(TransactionFilter(startDate = start, endDate = end, limit = LIMIT))
+            .map { txs ->
+                val expense = txs.filter { it.derivedIsExpense }.sumOf { it.amountPaise }
+                val income = txs.filter { !it.derivedIsExpense }.sumOf { it.amountPaise }
+                MonthToDateSummary(
+                    expensePaise = expense,
+                    incomePaise = income,
+                    netPaise = income - expense
+                )
+            }
     }
 
     /** Last 6 months of expense totals. */
@@ -71,23 +76,38 @@ class GetAnalyticsSummary @Inject constructor(
         emit(transactionRepository.getCategoryTotals(start, end, true))
     }
 
-    /** Budget remaining for the current month. */
-    fun invokeBudgetRemaining(): Flow<BudgetSummary> = flow {
-        val (start, end) = getMonthToDateBoundaries()
-        val expense = transactionRepository.getTotalExpenseInRange(start, end)
-        emit(
-            BudgetSummary(
-                budgetPaise = DEFAULT_MONTHLY_BUDGET_PAISE,
-                spentPaise = expense,
-                remainingPaise = DEFAULT_MONTHLY_BUDGET_PAISE - expense,
-                isOverBudget = expense > DEFAULT_MONTHLY_BUDGET_PAISE,
-                percentageUsed = if (DEFAULT_MONTHLY_BUDGET_PAISE > 0) {
-                    (expense.toFloat() / DEFAULT_MONTHLY_BUDGET_PAISE.toFloat()) * 100f
-                } else {
-                    0f
-                }
+    /**
+     * Reactive budget remaining for the given month ("yyyy-MM"), using the user-configured
+     * monthly budget from [BudgetRepository]. Never uses a hardcoded default limit.
+     */
+    fun invokeBudgetRemaining(monthKey: String = getCurrentMonthKey()): Flow<BudgetSummary> {
+        val start = getMonthStart(monthKey)
+        val end = getMonthEnd(monthKey)
+        return combine(
+            budgetRepository.observeMonthlyLimit(monthKey),
+            transactionRepository.observeAll(
+                TransactionFilter(startDate = start, endDate = end, isExpense = true, limit = LIMIT)
             )
-        )
+        ) { limitPaise, expenses ->
+            val spent = expenses.filter { it.derivedIsExpense }.sumOf { it.amountPaise }
+            if (limitPaise == null || limitPaise <= 0L) {
+                BudgetSummary(
+                    budgetPaise = 0L,
+                    spentPaise = spent,
+                    remainingPaise = 0L,
+                    isOverBudget = false,
+                    percentageUsed = 0f
+                )
+            } else {
+                BudgetSummary(
+                    budgetPaise = limitPaise,
+                    spentPaise = spent,
+                    remainingPaise = limitPaise - spent,
+                    isOverBudget = spent > limitPaise,
+                    percentageUsed = (spent.toFloat() / limitPaise.toFloat()) * 100f
+                )
+            }
+        }
     }
 
     /** Change vs the previous month (expense only). */
@@ -250,7 +270,6 @@ class GetAnalyticsSummary @Inject constructor(
     private companion object {
         val IST: ZoneId = ZoneId.of("Asia/Kolkata")
         const val LIMIT = 5_000
-        const val DEFAULT_MONTHLY_BUDGET_PAISE = 3_000_000L
     }
 }
 

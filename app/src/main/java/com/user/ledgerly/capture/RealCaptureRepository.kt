@@ -217,6 +217,7 @@ class RealCaptureRepository @Inject constructor(
             val rejectedCounts = mutableMapOf<SmsRejectReason, Int>()
 
             val total = smsList.size
+            val scanNowMs = System.currentTimeMillis()
             for ((index, sms) in smsList.withIndex()) {
                 scanned++
                 _inboxScanProgress.value = if (total > 0) (index * 100 / total) else 100
@@ -228,7 +229,9 @@ class RealCaptureRepository @Inject constructor(
                             body = sms.body,
                             smsTimestamp = sms.timestamp,
                             allowAllSenders = SmsSenderFilterConfig.bypassSenderFilter,
-                            debugAllowedNumbers = SmsSenderFilterConfig.debugAllowedNumbers
+                            debugAllowedNumbers = SmsSenderFilterConfig.debugAllowedNumbers,
+                            requireTodayTransactionDate = true,
+                            nowMs = scanNowMs
                         )
                     ) {
                         is StrictSmsResult.Rejected -> {

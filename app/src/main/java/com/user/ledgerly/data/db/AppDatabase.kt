@@ -33,7 +33,7 @@ import com.user.ledgerly.data.util.Converters
         BudgetAlertStateEntity::class,
         ReviewItemEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -163,6 +163,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds persistent `status` column to `review_items` (`PENDING_REVIEW`, `APPROVED`, `IGNORED`)
+         * so ignored/approved items remain suppressed across app restarts and future scans.
+         * Never touches real transactions or budgets.
+         */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `review_items` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'PENDING_REVIEW'"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_review_items_status` " +
+                        "ON `review_items` (`status`)"
+                )
+                db.execSQL(
+                    "DELETE FROM `review_items` WHERE `message_id` IS NULL OR trim(`message_id`) = ''"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -170,7 +190,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ledgerly_db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

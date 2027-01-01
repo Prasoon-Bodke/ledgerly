@@ -37,7 +37,9 @@ class RoomReviewQueueRepository @Inject constructor(
 
     override suspend fun update(item: ReviewItem): Boolean {
         val existing = reviewItemDao.getById(item.id) ?: return false
-        return reviewItemDao.update(item.toEntity(messageId = existing.messageId)) > 0
+        return reviewItemDao.update(
+            item.toEntity(messageId = existing.messageId, status = existing.status)
+        ) > 0
     }
 
     override suspend fun remove(id: Long): ReviewItem? {
@@ -46,8 +48,26 @@ class RoomReviewQueueRepository @Inject constructor(
         return existing
     }
 
-    override suspend fun restore(item: ReviewItem): Boolean =
-        reviewItemDao.insert(item.toEntity(messageId = null)) > 0L
+    override suspend fun markApproved(id: Long): Boolean {
+        return reviewItemDao.updateStatus(id, ReviewItemEntity.STATUS_APPROVED) > 0
+    }
+
+    override suspend fun markIgnored(id: Long): ReviewItem? {
+        val existing = reviewItemDao.getById(id)?.toDomain() ?: return null
+        reviewItemDao.updateStatus(id, ReviewItemEntity.STATUS_IGNORED)
+        return existing
+    }
+
+    override suspend fun restore(item: ReviewItem): Boolean {
+        val existing = reviewItemDao.getById(item.id)
+        return if (existing != null) {
+            reviewItemDao.updateStatus(item.id, ReviewItemEntity.STATUS_PENDING_REVIEW) > 0
+        } else {
+            reviewItemDao.insert(
+                item.toEntity(messageId = null, status = ReviewItemEntity.STATUS_PENDING_REVIEW)
+            ) > 0L
+        }
+    }
 
     private fun ReviewItemEntity.toDomain(): ReviewItem = ReviewItem(
         id = id,
@@ -64,7 +84,10 @@ class RoomReviewQueueRepository @Inject constructor(
         rawSubject = rawSubject
     )
 
-    private fun ReviewItem.toEntity(messageId: String?): ReviewItemEntity = ReviewItemEntity(
+    private fun ReviewItem.toEntity(
+        messageId: String?,
+        status: String = ReviewItemEntity.STATUS_PENDING_REVIEW
+    ): ReviewItemEntity = ReviewItemEntity(
         id = id,
         messageId = messageId,
         merchantRaw = merchantRaw,
@@ -77,6 +100,7 @@ class RoomReviewQueueRepository @Inject constructor(
         accountLast4 = accountLast4,
         upiRefNo = upiRefNo,
         confidence = confidence,
-        rawSubject = rawSubject
+        rawSubject = rawSubject,
+        status = status
     )
 }

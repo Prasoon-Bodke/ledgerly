@@ -135,6 +135,9 @@ class TransactionProcessWorker(
             }
 
             val source = inputData.getString(KEY_SOURCE)?.takeIf { it.isNotBlank() } ?: "SMS"
+            if (source == "SMS" && !com.user.ledgerly.parser.SmsFilterRules.isSameIstCalendarDay(parsed.timestamp)) {
+                return@withContext Result.success()
+            }
             val sourceId = inputData.getString(KEY_SOURCE_ID)?.takeIf { it.isNotBlank() }
             val merchantRaw = inputData.getString(KEY_MERCHANT_RAW)?.takeIf { it.isNotBlank() }
             val merchantClean = inputData.getString(KEY_MERCHANT_CLEAN)?.takeIf { it.isNotBlank() }

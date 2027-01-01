@@ -16,7 +16,7 @@ class ApproveReviewItem @Inject constructor(
             return Result.Failure("Amount must be positive (got ${item.amountPaise} paise)")
         }
         val txId = transactionRepository.insert(item.toTransaction())
-        reviewQueueRepository.remove(id)
+        reviewQueueRepository.markApproved(id)
         return Result.Success(txId)
     }
 
@@ -34,7 +34,7 @@ class ApproveReviewItem @Inject constructor(
             merchantRaw = item.merchantRaw
         )
         val txId = transactionRepository.insert(merged)
-        reviewQueueRepository.remove(id)
+        reviewQueueRepository.markApproved(id)
         return Result.Success(txId)
     }
 

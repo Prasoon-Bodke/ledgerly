@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ReviewItemDao {
-    @Query("SELECT * FROM review_items ORDER BY timestamp DESC")
+    @Query("SELECT * FROM review_items WHERE status = 'PENDING_REVIEW' ORDER BY timestamp DESC")
     fun observeAll(): Flow<List<ReviewItemEntity>>
 
-    @Query("SELECT COUNT(*) FROM review_items")
+    @Query("SELECT COUNT(*) FROM review_items WHERE status = 'PENDING_REVIEW'")
     fun observeCount(): Flow<Int>
 
     @Query("SELECT * FROM review_items WHERE id = :id LIMIT 1")
@@ -27,6 +27,9 @@ interface ReviewItemDao {
 
     @Update
     suspend fun update(entity: ReviewItemEntity): Int
+
+    @Query("UPDATE review_items SET status = :status WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String): Int
 
     @Query("DELETE FROM review_items WHERE id = :id")
     suspend fun deleteById(id: Long): Int

@@ -119,6 +119,7 @@ fun HomeRoute(
         val wasUnset = content.manualMonthlyLimitPaise == null
         MonthlyLimitBottomSheet(
             currentLimitPaise = content.manualMonthlyLimitPaise,
+            monthLabel = content.selectedMonth.label,
             onDismiss = { showLimitSheet = false },
             onSave = { limitPaise ->
                 viewModel.setMonthlyLimit(limitPaise)
@@ -335,20 +336,55 @@ fun HomeScreen(
                             containerColor = cardContainerColor,
                             modifier = Modifier.weight(1f)
                         )
-                        MetricTileCard(
-                            label = if (uiState.isOverBudget) "Over budget" else "Budget left",
-                            amountPaise = kotlin.math.abs(uiState.budgetLeftPaise),
-                            amountColor = if (uiState.isOverBudget) {
-                                LedgerlyTheme.colorScheme.error
-                            } else {
-                                LedgerlyTheme.colorScheme.primary
-                            },
-                            containerColor = cardContainerColor,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(LedgerlyTheme.shapes.large)
-                                .clickable(onClick = onNavigateToBudgets)
-                        )
+                        val hasBudget = uiState.manualMonthlyLimitPaise != null && uiState.manualMonthlyLimitPaise > 0L
+                        if (hasBudget) {
+                            MetricTileCard(
+                                label = if (uiState.isOverBudget) "Over budget" else "Budget left",
+                                amountPaise = if (uiState.isOverBudget) {
+                                    uiState.budgetLeftPaise
+                                } else {
+                                    uiState.budgetLeftPaise
+                                },
+                                amountColor = if (uiState.isOverBudget) {
+                                    LedgerlyTheme.colorScheme.error
+                                } else {
+                                    LedgerlyTheme.colorScheme.primary
+                                },
+                                containerColor = cardContainerColor,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(LedgerlyTheme.shapes.large)
+                                    .clickable(onClick = onOpenLimitSheet)
+                            )
+                        } else {
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(LedgerlyTheme.shapes.large)
+                                    .clickable(onClick = onOpenLimitSheet),
+                                shape = LedgerlyTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = cardContainerColor),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(LedgerlySpacing.cardPadding),
+                                    verticalArrangement = Arrangement.spacedBy(LedgerlySpacing.gutterXs)
+                                ) {
+                                    Text(
+                                        text = "Budget left",
+                                        style = LedgerlyTheme.typography.labelLarge,
+                                        color = LedgerlyTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Set budget",
+                                        style = LedgerlyTheme.typography.titleLarge,
+                                        color = LedgerlyTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

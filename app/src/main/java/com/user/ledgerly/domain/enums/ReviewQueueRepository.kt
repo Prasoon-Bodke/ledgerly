@@ -11,4 +11,6 @@ interface ReviewQueueRepository {
     suspend fun update(item: ReviewItem): Boolean
     suspend fun remove(id: Long): ReviewItem?
     suspend fun restore(item: ReviewItem): Boolean
+    suspend fun markApproved(id: Long): Boolean = remove(id) != null
+    suspend fun markIgnored(id: Long): ReviewItem? = remove(id)
 }

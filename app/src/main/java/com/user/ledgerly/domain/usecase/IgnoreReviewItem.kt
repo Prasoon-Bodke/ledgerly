@@ -16,7 +16,7 @@ class IgnoreReviewItem @Inject constructor(
     val ignoredItem: StateFlow<ReviewItem?> = _ignoredItem.asStateFlow()
 
     suspend operator fun invoke(id: Long): Result<ReviewItem> {
-        val removed = reviewQueueRepository.remove(id)
+        val removed = reviewQueueRepository.markIgnored(id)
             ?: return Result.Failure("Review item not found: $id")
         _ignoredItem.value = removed
         return Result.Success(removed)

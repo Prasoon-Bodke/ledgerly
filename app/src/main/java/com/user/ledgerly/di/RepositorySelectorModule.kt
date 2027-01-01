@@ -216,11 +216,5 @@ object RepositorySelectorModule {
     @Singleton
     fun provideReviewQueueRepository(
         roomRepo: RoomReviewQueueRepository
-    ): ReviewQueueRepository {
-        return if (BuildConfig.USE_FAKE_REPOSITORIES) {
-            FakeReviewQueueRepository()
-        } else {
-            roomRepo
-        }
-    }
+    ): ReviewQueueRepository = roomRepo
 }

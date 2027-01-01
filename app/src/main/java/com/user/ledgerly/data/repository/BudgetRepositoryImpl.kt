@@ -84,7 +84,12 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override fun observeMonthlyLimit(): Flow<Long?> {
-        return budgetDao.getByMonth(GLOBAL_LIMIT_MONTH).map { entities ->
+        return observeMonthlyLimit(currentIstMonthKey())
+    }
+
+    override fun observeMonthlyLimit(month: String): Flow<Long?> {
+        val normalizedMonth = month.trim().ifEmpty { currentIstMonthKey() }
+        return budgetDao.getByMonth(normalizedMonth).map { entities ->
             entities.firstOrNull { it.categoryId == GLOBAL_LIMIT_CATEGORY_ID }
                 ?.limitPaise
                 ?.takeIf { it > 0L }
@@ -92,12 +97,17 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun setMonthlyLimit(limitPaise: Long) {
+        setMonthlyLimit(currentIstMonthKey(), limitPaise)
+    }
+
+    override suspend fun setMonthlyLimit(month: String, limitPaise: Long) {
+        val normalizedMonth = month.trim().ifEmpty { currentIstMonthKey() }
         val sanitized = limitPaise.coerceAtLeast(0L)
         if (sanitized == 0L) {
-            clearMonthlyLimit()
+            clearMonthlyLimit(normalizedMonth)
             return
         }
-        val existing = budgetDao.getByCategoryAndMonth(GLOBAL_LIMIT_CATEGORY_ID, GLOBAL_LIMIT_MONTH)
+        val existing = budgetDao.getByCategoryAndMonth(GLOBAL_LIMIT_CATEGORY_ID, normalizedMonth)
         if (existing != null) {
             budgetDao.update(
                 existing.copy(
@@ -109,7 +119,7 @@ class BudgetRepositoryImpl @Inject constructor(
             budgetDao.insert(
                 BudgetEntity(
                     categoryId = GLOBAL_LIMIT_CATEGORY_ID,
-                    month = GLOBAL_LIMIT_MONTH,
+                    month = normalizedMonth,
                     limitPaise = sanitized,
                     spentPaise = 0L
                 )
@@ -118,10 +128,19 @@ class BudgetRepositoryImpl @Inject constructor(
     }
 
     override suspend fun clearMonthlyLimit() {
-        val existing = budgetDao.getByCategoryAndMonth(GLOBAL_LIMIT_CATEGORY_ID, GLOBAL_LIMIT_MONTH)
+        clearMonthlyLimit(currentIstMonthKey())
+    }
+
+    override suspend fun clearMonthlyLimit(month: String) {
+        val normalizedMonth = month.trim().ifEmpty { currentIstMonthKey() }
+        val existing = budgetDao.getByCategoryAndMonth(GLOBAL_LIMIT_CATEGORY_ID, normalizedMonth)
         if (existing != null) {
             budgetDao.delete(existing)
         }
+    }
+
+    private fun currentIstMonthKey(): String {
+        return java.time.YearMonth.now(IST_ZONE).toString()
     }
 
     override fun observeCategoryBudgets(): Flow<List<com.user.ledgerly.domain.model.CategoryBudget>> {
@@ -174,6 +193,7 @@ class BudgetRepositoryImpl @Inject constructor(
     companion object {
         const val GLOBAL_LIMIT_CATEGORY_ID = 0L
         const val GLOBAL_LIMIT_MONTH = "GLOBAL"
+        private val IST_ZONE: java.time.ZoneId = java.time.ZoneId.of("Asia/Kolkata")
     }
 }
 

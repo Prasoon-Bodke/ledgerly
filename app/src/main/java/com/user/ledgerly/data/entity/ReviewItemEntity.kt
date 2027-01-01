@@ -9,7 +9,8 @@ import androidx.room.PrimaryKey
     tableName = "review_items",
     indices = [
         Index(value = ["message_id"], unique = true),
-        Index(value = ["timestamp"])
+        Index(value = ["timestamp"]),
+        Index(value = ["status"])
     ]
 )
 data class ReviewItemEntity(
@@ -50,5 +51,14 @@ data class ReviewItemEntity(
     val confidence: Float,
 
     @ColumnInfo(name = "raw_subject")
-    val rawSubject: String? = null
-)
+    val rawSubject: String? = null,
+
+    @ColumnInfo(name = "status", defaultValue = "'PENDING_REVIEW'")
+    val status: String = STATUS_PENDING_REVIEW
+) {
+    companion object {
+        const val STATUS_PENDING_REVIEW = "PENDING_REVIEW"
+        const val STATUS_APPROVED = "APPROVED"
+        const val STATUS_IGNORED = "IGNORED"
+    }
+}

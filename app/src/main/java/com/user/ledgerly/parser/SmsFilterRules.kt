@@ -2,12 +2,19 @@ package com.user.ledgerly.parser
 
 import com.user.ledgerly.domain.model.TransactionType
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.regex.Pattern
 
 enum class SmsRejectReason {
     SENDER_NOT_ALLOWED,
     MISSING_TIMESTAMP,
+    INVALID_TRANSACTION_DATE,
+    PREVIOUS_DAY_TRANSACTION,
     OTP,
     PROMO,
     REQUEST,
@@ -181,6 +188,21 @@ object SmsFilterRules {
         Pattern.CASE_INSENSITIVE
     )
 
+    private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+
+    private val TX_DATE_NUMERIC_DMY: Pattern = Pattern.compile(
+        "\\b(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})(?:[\\sT,]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?\\b"
+    )
+
+    private val TX_DATE_ISO_YMD: Pattern = Pattern.compile(
+        "\\b(\\d{4})-(\\d{1,2})-(\\d{1,2})(?:[\\sT,]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?\\b"
+    )
+
+    private val TX_DATE_ALPHA_DMY: Pattern = Pattern.compile(
+        "\\b(\\d{1,2})[\\s/-]+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\\s/-]+(\\d{2,4})(?:[\\sT,]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?\\b",
+        Pattern.CASE_INSENSITIVE
+    )
+
     private val STOP_WORDS = setOf(
         "your", "my", "our", "the", "a", "an", "account", "a/c", "upi", "bank", "on", "at", "via"
     )
@@ -209,7 +231,9 @@ object SmsFilterRules {
         body: String,
         smsTimestamp: Long?,
         allowAllSenders: Boolean = false,
-        debugAllowedNumbers: Set<String> = emptySet()
+        debugAllowedNumbers: Set<String> = emptySet(),
+        requireTodayTransactionDate: Boolean = false,
+        nowMs: Long = System.currentTimeMillis()
     ): StrictSmsResult {
         if (smsTimestamp == null || smsTimestamp <= 0L) {
             return StrictSmsResult.Rejected(SmsRejectReason.MISSING_TIMESTAMP)
@@ -220,6 +244,19 @@ object SmsFilterRules {
         val cleanBody = body.trim()
         if (cleanBody.isEmpty()) {
             return StrictSmsResult.Rejected(SmsRejectReason.NO_AMOUNT)
+        }
+
+        val effectiveTimestamp = if (requireTodayTransactionDate) {
+            val extracted = extractTransactionDateTime(cleanBody, smsTimestamp)
+                ?: return StrictSmsResult.Rejected(SmsRejectReason.INVALID_TRANSACTION_DATE)
+            val txDate = extracted.toLocalDate()
+            val todayIst = Instant.ofEpochMilli(nowMs).atZone(IST).toLocalDate()
+            if (txDate != todayIst) {
+                return StrictSmsResult.Rejected(SmsRejectReason.PREVIOUS_DAY_TRANSACTION)
+            }
+            extracted.toInstant().toEpochMilli()
+        } else {
+            smsTimestamp
         }
 
         // Reject known non-transaction categories first
@@ -285,13 +322,13 @@ object SmsFilterRules {
             ?: "Unknown"
 
         val bankName = detectBankName(sender)
-        val sourceId = computeSourceId(sender, smsTimestamp, cleanBody)
+        val sourceId = computeSourceId(sender, effectiveTimestamp, cleanBody)
         val rawTextHash = sha256(cleanBody)
 
         return StrictSmsResult.Accepted(
             amountPaise = amountPaise,
             type = type,
-            timestamp = smsTimestamp,
+            timestamp = effectiveTimestamp,
             counterpartyRaw = rawCounterparty,
             counterpartyClean = cleanCounterparty,
             upiRef = upiRef,
@@ -301,6 +338,98 @@ object SmsFilterRules {
             sourceId = sourceId,
             rawTextHash = rawTextHash
         )
+    }
+
+    /**
+     * Checks whether [timestampMs] falls on the same calendar day as [referenceMs] in IST.
+     */
+    fun isSameIstCalendarDay(timestampMs: Long, referenceMs: Long = System.currentTimeMillis()): Boolean {
+        if (timestampMs <= 0L) return false
+        val txDate = Instant.ofEpochMilli(timestampMs).atZone(IST).toLocalDate()
+        val refDate = Instant.ofEpochMilli(referenceMs).atZone(IST).toLocalDate()
+        return txDate == refDate
+    }
+
+    /**
+     * Extracts the transaction date (and optional time) from the SMS body in IST.
+     * Never falls back to the current time or SMS reception date when no valid date is found.
+     * If the SMS body contains a date without a time component, the time-of-day from
+     * [timeOfDayFallbackMs] (in IST) is used, or 00:00:00 when absent.
+     */
+    fun extractTransactionDateTime(body: String, timeOfDayFallbackMs: Long? = null): ZonedDateTime? {
+        val fallbackTime: LocalTime = timeOfDayFallbackMs
+            ?.takeIf { it > 0L }
+            ?.let { Instant.ofEpochMilli(it).atZone(IST).toLocalTime() }
+            ?: LocalTime.MIDNIGHT
+
+        // 1. ISO YYYY-MM-DD
+        TX_DATE_ISO_YMD.matcher(body).let { m ->
+            while (m.find()) {
+                val year = m.group(1)?.toIntOrNull() ?: continue
+                val month = m.group(2)?.toIntOrNull() ?: continue
+                val day = m.group(3)?.toIntOrNull() ?: continue
+                val time = parseOptionalTime(m.group(4), m.group(5), m.group(6)) ?: fallbackTime
+                runCatching { LocalDate.of(year, month, day) }
+                    .getOrNull()
+                    ?.let { return ZonedDateTime.of(it, time, IST) }
+            }
+        }
+
+        // 2. DD MMM YYYY / DD-MMM-YY
+        TX_DATE_ALPHA_DMY.matcher(body).let { m ->
+            while (m.find()) {
+                val day = m.group(1)?.toIntOrNull() ?: continue
+                val month = parseMonthToken(m.group(2)) ?: continue
+                val rawYear = m.group(3)?.toIntOrNull() ?: continue
+                val year = if (rawYear < 100) 2000 + rawYear else rawYear
+                val time = parseOptionalTime(m.group(4), m.group(5), m.group(6)) ?: fallbackTime
+                runCatching { LocalDate.of(year, month, day) }
+                    .getOrNull()
+                    ?.let { return ZonedDateTime.of(it, time, IST) }
+            }
+        }
+
+        // 3. DD/MM/YYYY or DD-MM-YY
+        TX_DATE_NUMERIC_DMY.matcher(body).let { m ->
+            while (m.find()) {
+                val day = m.group(1)?.toIntOrNull() ?: continue
+                val month = m.group(2)?.toIntOrNull() ?: continue
+                val rawYear = m.group(3)?.toIntOrNull() ?: continue
+                val year = if (rawYear < 100) 2000 + rawYear else rawYear
+                if (year !in 2000..2100) continue
+                val time = parseOptionalTime(m.group(4), m.group(5), m.group(6)) ?: fallbackTime
+                runCatching { LocalDate.of(year, month, day) }
+                    .getOrNull()
+                    ?.let { return ZonedDateTime.of(it, time, IST) }
+            }
+        }
+
+        return null
+    }
+
+    private fun parseOptionalTime(hourStr: String?, minStr: String?, secStr: String?): LocalTime? {
+        val h = hourStr?.toIntOrNull() ?: return null
+        val min = minStr?.toIntOrNull() ?: return null
+        val s = secStr?.toIntOrNull() ?: 0
+        return runCatching { LocalTime.of(h, min, s) }.getOrNull()
+    }
+
+    private fun parseMonthToken(token: String?): Int? {
+        return when (token?.lowercase(Locale.US)?.take(3)) {
+            "jan" -> 1
+            "feb" -> 2
+            "mar" -> 3
+            "apr" -> 4
+            "may" -> 5
+            "jun" -> 6
+            "jul" -> 7
+            "aug" -> 8
+            "sep" -> 9
+            "oct" -> 10
+            "nov" -> 11
+            "dec" -> 12
+            else -> null
+        }
     }
 
     fun computeSourceId(sender: String, smsTimestamp: Long, body: String): String {
